@@ -84,7 +84,7 @@ html,body{background:#021219;color:#f4fbff;font-family:"Fredoka Variable",ui-rou
 .drag-preview[data-valid="false"] .drag-target::after{width:7px;height:2px;border-radius:1px}
 .drag-stem{top:min(0px,var(--dy));height:max(var(--dy),calc(-1 * var(--dy)));left:-.5px;width:1px;background:linear-gradient(transparent 15%,var(--reticle) 70%,transparent 96%);opacity:.75}
 .drag-model{width:68px;height:68px;left:calc(var(--dx) - 34px);top:calc(var(--dy) - 34px);object-fit:contain;filter:drop-shadow(0 6px 6px #00131ccc);animation:toy-held 1.7s ease-in-out infinite alternate}
-.drag-preview[data-mesh] .drag-model{visibility:hidden}
+.drag-preview[data-native] .drag-model{visibility:hidden}
 .drag-message{left:var(--dx);top:calc(var(--dy) - 32px);transform:translate(-50%,-100%);color:var(--reticle);background:#052631ed;border:1px solid #a9fff348;border-radius:999px;padding:4px 8px;white-space:nowrap;font:600 10px/1.05 "Fredoka Variable",ui-rounded,system-ui,sans-serif}
 @keyframes toy-held{from{transform:perspective(320px) rotateY(-12deg) rotate(-8deg)}to{transform:perspective(320px) rotateY(12deg) rotate(8deg)}}
 @media(prefers-reduced-motion:reduce){.drag-model{animation:none}}

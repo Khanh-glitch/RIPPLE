@@ -16,6 +16,7 @@ function installToyDrag({root,ui,canvas,world,renderer,enabled,drop,asset,transl
     held=null;
     preview.hidden=true;
     preview.removeAttribute('data-mesh');
+    preview.removeAttribute('data-native');
     source.classList.remove('drag-source');
     if(suppress)suppressed={source,id,when:performance.now()};
     if(source.hasPointerCapture(id))source.releasePointerCapture(id);
@@ -33,16 +34,19 @@ function installToyDrag({root,ui,canvas,world,renderer,enabled,drop,asset,transl
     return w.canAct(p.x,p.z)&&w.lv.objects.includes(kind)&&w.coins>=objects[kind].cost?p:null;
   }
 
+  function liftAt(y) {
+    const py=y-canvas.getBoundingClientRect().top;
+    return Math.min(held.touch?61:52,Math.max(0,py-26));
+  }
   function positionPreview(x,y) {
     const rect=root.getBoundingClientRect(),px=x-rect.left,py=y-rect.top;
-    const dx=Math.max(31,Math.min(rect.width-31,px))-px;
-    const lift=held.touch?55:42;
-    const dy=(py<lift+29?Math.min(rect.height-28,py+lift):py-lift)-py;
-    held.x=x;held.y=y;held.modelX=x+dx;held.modelY=y+dy;
+    const dx=Math.max(48,Math.min(rect.width-48,px))-px;
+    const lift=liftAt(y);
+    held.x=x;held.y=y;
     held.valid=!!candidate(x,y);
     preview.style.transform=`translate3d(${px}px,${py}px,0)`;
     preview.style.setProperty('--dx',dx+'px');
-    preview.style.setProperty('--dy',dy+'px');
+    preview.style.setProperty('--dy',-lift+'px');
     preview.dataset.valid=String(held.valid);
     message.textContent=held.valid?translate('Release to place','Thả để đặt'):translate('Cannot place here','Không đặt được ở đây');
   }
@@ -73,8 +77,10 @@ function installToyDrag({root,ui,canvas,world,renderer,enabled,drop,asset,transl
     if(!h||h.id!==e.pointerId)return;
     if(!h.active)return stop(Math.hypot(e.clientX-h.startX,e.clientY-h.startY)>=(h.touch?9:6));
     const p=enabled()&&h.world===world()?candidate(e.clientX,e.clientY):null;
+    // Preserve the last rendered heading, but use the exact release coordinate.
+    const pose=p?{lift:liftAt(e.clientY),yaw:h.yaw??-.4}:null;
     stop(true);
-    if(p)drop(h.kind,p);
+    if(p)drop(h.kind,p,pose);
   });
   window.addEventListener('lostpointercapture',e=>{if(held?.id===e.pointerId&&e.target===held.source)cancel();},true);
   // A cancel targeting another element can arrive before a mouse press acquires capture.
@@ -98,18 +104,13 @@ function installToyDrag({root,ui,canvas,world,renderer,enabled,drop,asset,transl
       if(!enabled()||held.world!==world()||held.source.disabled)return cancel();
       if(!held.active)return;
       const r=renderer(),gl=r.kind==='webgl2'?r.gl:null;
-      // Draw the real donor geometry on the original renderer when its anchor
-      // is visible. When it would hide behind HUD (or on Canvas2D), the
-      // held item uses the same mesh's baked beauty angle.
-      const useMesh=!!(gl&&r.drawU&&!gl.isContextLost()&&document.elementFromPoint(held.modelX,held.modelY)===canvas);
-      preview.toggleAttribute('data-mesh',useMesh);
-      if(!useMesh)return;
-      const p=r.unproject(held.modelX,held.modelY);
-      const halfWidth=Math.max(1,canvas.clientWidth);
-      const yaw=reduced.matches?-.4:-.4+Math.sin(time*3.6)*.25;
-      gl.enable(gl.DEPTH_TEST);
-      try { r.toy(held.kind,p.x,3,p.z,23*2*r.half[0]/halfWidth,time,yaw,0); }
-      finally { gl.disable(gl.DEPTH_TEST); }
+      const p=candidate(held.x,held.y);
+      const useNative=!!(p&&(!gl||(r.drawU&&!gl.isContextLost())));
+      preview.toggleAttribute('data-native',useNative);
+      preview.toggleAttribute('data-mesh',useNative&&!!gl);
+      if(!useNative)return;
+      held.yaw=reduced.matches?-.4:-.4+Math.sin(time*3.6)*.25;
+      r.airToy(world(),held.kind,p.x,p.z,liftAt(held.y),held.yaw,time);
     },
   };
 }

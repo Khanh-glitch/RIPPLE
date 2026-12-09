@@ -1,6 +1,7 @@
 /* Stillwater standalone client. All scores, collisions, progression and water use the shared B engine. */
 const {World}=require('world'),{ALL_LEVELS}=require('levels'),{COLORS,OBJECTS,OBJ_ORDER,L,scoreOf,DT,COMBO_WINDOW}=require('defs'),{loadSave,writeSave,levelUnlocked,loadoutSlots,unlockedObjects,totalStars,nextLevelIdx}=require('save'),{audio}=require('audio'),{Renderer,CanvasRenderer}=require('renderer');
 const {installToyDrag}=require('toy-drag');
+const {rememberThrow}=require('toy-view');
 const $=s=>document.querySelector(s),root=$('#shell'),ui=$('#ui'),fx=$('#fx');let canvas=$('#pond');
 let save=loadSave(),screen='home',w,index=0,selected=[],armed=null,paused=false,resultShown=false,renderer,last=performance.now(),clock=0,lastHUD=0,endAt=0,replay=null,replayIdx=0;
 const tr=(en,vi)=>save.settings.lang==='vi'?vi:en,lt=t=>t[save.settings.lang],esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -16,6 +17,16 @@ function audioInit(){audio.init();audio.setVolumes(save.settings.sfx,save.settin
 function setWorld(v){w=v;endAt=0;resultShown=false;replay=null;replayIdx=0;fx.innerHTML='';window.__ripple.world=()=>w;}
 function scene(s){toyDrag.cancel();screen=s;root.dataset.screen=s;paused=false;armed=null;renderUI();}
 function goHome(){setWorld(new World(MENU,true));scene('home')}
+const calmHome=matchMedia('(prefers-reduced-motion: reduce)');
+const homeRipples=[[-2.75,-2.35,.22,.61],[2.4,1.2,.24,.74],[-1.4,2.6,.18,.62],[2.0,-1.7,.20,.57]];
+let idleWorld,idlePulse=0,idleAt=0;
+function feedHomeWater(clock){
+ if(calmHome.matches||document.hidden)return;
+ if(idleWorld!==w){idleWorld=w;idlePulse=0;idleAt=clock;}
+ if(clock<idleAt)return;
+ w.water.bump(...homeRipples[idlePulse++%homeRipples.length]);
+ idleAt=clock+1.08+(idlePulse%3)*.17;
+}
 function toMap(){setWorld(new World(MENU,true));scene('map')}
 function selectLevel(i){if(!levelUnlocked(save,i))return;index=i;const lv=ALL_LEVELS[i];const avail=lv.objects.filter(k=>unlockedObjects(save).includes(k));const required=lv.stars.flat().filter(c=>c.k==='assist'||c.k==='object').map(c=>c.kind);selected=[...new Set([...required.filter(k=>avail.includes(k)),...save.loadout.filter(k=>avail.includes(k)),...avail])].slice(0,loadoutSlots(save));setWorld(new World(lv));scene('brief')}
 function start(){const lv=ALL_LEVELS[index];save.loadout=selected.slice();store();setWorld(new World({...lv,objects:selected.slice()}));scene('play');audioInit();}
@@ -43,10 +54,10 @@ function drain(){for(const e of w.events){switch(e.e){case'tap':audio.play('tap'
 window.__ripple={world:()=>w,renderer:()=>renderer,goLevel:i=>selectLevel(i),screen:()=>screen,project:(x,z)=>renderer.project(x,z)};
 try{renderer=new Renderer(canvas,window.RIPPLE_ASSETS.stillwater);renderer.kind='webgl2'}catch(e){const replacement=canvas.cloneNode(false);canvas.replaceWith(replacement);canvas=replacement;renderer=new CanvasRenderer(canvas,window.RIPPLE_ASSETS.stillwater);console.warn('WebGL2 unavailable, using compatibility renderer: '+e.message)}renderer.quality=save.settings.quality;
 const toyDrag=installToyDrag({root,ui,canvas,world:()=>w,renderer:()=>renderer,enabled:()=>!paused&&['play','sandbox'].includes(screen)&&w.phase==='run',
- drop:(kind,p)=>{audioInit();if(w.drop(kind,p.x,p.z))armed=null;updateHUD()},asset,translate:tr,objects:OBJECTS});
+ drop:(kind,p,pose)=>{audioInit();if(w.drop(kind,p.x,p.z)){rememberThrow(w,w.falling.at(-1),pose);armed=null}updateHUD()},asset,translate:tr,objects:OBJECTS});
 canvas.addEventListener('pointerdown',e=>{if(toyDrag.active()||paused||!['play','sandbox','home'].includes(screen))return;audioInit();const p=renderer.unproject(e.clientX,e.clientY);if(armed){if(w.drop(armed,p.x,p.z))armed=null}else w.tap(p.x,p.z);updateHUD()});
 ui.addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;audioInit();audio.play('ui');const [a,k]=b.dataset.action.split(':');if(a==='home')goHome();else if(a==='map')toMap();else if(a==='continue')selectLevel(nextLevelIdx(save));else if(a==='level')selectLevel(+k);else if(a==='start')start();else if(a==='settings')scene('settings');else if(a==='sandbox')sandbox();else if(a==='select'){selected=selected.includes(k)?selected.filter(x=>x!==k):selected.length<loadoutSlots(save)?[...selected,k]:selected;renderUI()}else if(a==='arm'){armed=armed===k?null:k;updateHUD()}else if(a==='pause')pause();else if(a==='goalinfo')showGoalInfo();else if(a==='resume'){paused=false;$('#modal')?.remove()}else if(a==='quickrestart')start();else if(a==='refill')sandbox();else if(a==='next')selectLevel(index+1);else if(a==='reset'&&confirm(tr('Reset all progress?','Xóa toàn bộ tiến trình?'))){save.levels={};save.loadout=[];store();renderUI()}});
 ui.addEventListener('input',e=>{let k=e.target.dataset.setting;if(!k)return;save.settings[k]=e.target.type==='checkbox'?e.target.checked:e.target.type==='range'?+e.target.value:e.target.value;store();audio.setVolumes(save.settings.sfx,save.settings.music);renderer.quality=save.settings.quality;if(k==='lang')renderUI()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&screen==='play'&&!paused&&!resultShown)pause()});
-function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;clock+=dt;if(w&&!paused&&screen!=='brief'&&screen!=='settings'&&screen!=='map'){w.advance(dt);drain();if(screen==='sandbox'){if(w.coins<10)w.coins=50;if(!w.aliveBalls().length){w.addBall(-1,0,0,1);w.addBall(1,0,1,1)}}if(screen==='home'&&w.aliveBalls().length<2)setWorld(new World(MENU,true));if(screen==='play'&&w.phase==='end'){if(!endAt)endAt=now;if(now-endAt>650)result()}}if(w){renderer.render(w,clock,screen==='play'||screen==='sandbox'?'play':screen==='home'?'home':'menu');toyDrag.draw(clock);if(now-lastHUD>100&&['play','sandbox'].includes(screen)){lastHUD=now;updateHUD()}}requestAnimationFrame(frame)}
+function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;clock+=dt;if(w&&!paused&&screen!=='brief'&&screen!=='settings'&&screen!=='map'){if(screen==='home')feedHomeWater(clock);w.advance(dt);drain();if(screen==='sandbox'){if(w.coins<10)w.coins=50;if(!w.aliveBalls().length){w.addBall(-1,0,0,1);w.addBall(1,0,1,1)}}if(screen==='home'&&w.aliveBalls().length<2)setWorld(new World(MENU,true));if(screen==='play'&&w.phase==='end'){if(!endAt)endAt=now;if(now-endAt>650)result()}}if(w){renderer.calmHome=calmHome.matches;renderer.render(w,clock,screen==='play'||screen==='sandbox'?'play':screen==='home'?'home':'menu');toyDrag.draw(clock);if(now-lastHUD>100&&['play','sandbox'].includes(screen)){lastHUD=now;updateHUD()}}requestAnimationFrame(frame)}
 goHome();requestAnimationFrame(frame);

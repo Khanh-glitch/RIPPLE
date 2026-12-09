@@ -1,5 +1,41 @@
 /* Drawing adapter only. Coordinates, scale, yaw, clipping, body selection and timing remain with the native renderer. */
 const donor = require('toy-pack');
+const {OBJECTS}=require('defs');
+/* Per-world presentation only: do not add fields to Falling, Body or the save.
+   Held and released toys share one screen lift, size, material and yaw. */
+const flights=new WeakMap(), landings=new WeakMap();
+const airRadius=k=>OBJECTS[k].r||(k==='bowling'?.55:.25);
+function rememberThrow(w,f,pose) {
+  const entry={...pose,x:f.x,z:f.z,first:null,contact:null};
+  flights.set(f,entry);
+  if(OBJECTS[f.kind].r){
+    let list=landings.get(w);
+    if(!list){list=new Map();landings.set(w,list)}
+    list.set(f.id,entry);
+  }
+}
+function startFlight(w,f) {
+  let entry=flights.get(f);
+  if(!entry){rememberThrow(w,f,{lift:39,yaw:0});entry=flights.get(f)}
+  // The next RAF step has already advanced physics; its drawing is the
+  // handoff frame. Normalize the remaining visual travel to the real impact.
+  if(entry.first===null)entry.first=f.t;
+  const p=Math.max(0,Math.min(1,(f.t-entry.first)/Math.max(.001,f.T-entry.first)));
+  return {lift:entry.lift*(1-p*p),yaw:entry.yaw};
+}
+function landedPose(w,b,x,z,t) {
+  const y=Math.atan2(b.vx||b.hx,b.vz||b.hz),list=landings.get(w),entry=list?.get(b.id);
+  if(!entry)return {x,z,yaw:y};
+  if(entry.contact===null)entry.contact=t;
+  const elapsed=Math.max(0,t-entry.contact), f=Math.min(1,elapsed/.14);
+  if(f===1){list.delete(b.id);return {x,z,yaw:y}}
+  const d=Math.atan2(Math.sin(y-entry.yaw),Math.cos(y-entry.yaw));
+  const p=Math.min(1,elapsed/.08), hold=1-p*p*(3-2*p);
+  // A newly landed body can already move in the same physics step. Start
+  // its first visible contact at the recorded impact; fade off that anchor.
+  return {x:x+(entry.x-x)*hold,z:z+(entry.z-z)*hold,yaw:entry.yaw+d*(f*f*(3-2*f))};
+}
+
 const { inflateSync } = require('fflate');
 const raw = str => inflateSync(Uint8Array.from(atob(str), c => c.charCodeAt(0)));
 const images = new Map();
@@ -37,9 +73,28 @@ function install(Renderer, CanvasRenderer) {
     const a=r/.33/2;
     g.drawImage(im,-a,-a,2*a,2*a);g.restore();
   };
+
+  for(const Type of [Renderer,CanvasRenderer]) {
+    Type.prototype.fallingToy=function(w,f,t){
+      const pose=startFlight(w,f);
+      this.airToy(w,f.kind,f.x,f.z,pose.lift,pose.yaw,t);
+    };
+  }
+  Renderer.prototype.airToy=function(w,kind,x,z,lift,yaw,t){
+    const scale=2*this.half[1]/Math.max(1,this.canvas.clientHeight);
+    const y=w.water.sample(w.water.h,x,z)+.08+lift*scale*.7;
+    const gl=this.gl,hadDepth=gl.isEnabled(gl.DEPTH_TEST);
+    if(!hadDepth)gl.enable(gl.DEPTH_TEST);
+    try { this.toy(kind,x,y,z-lift*scale,airRadius(kind),t,yaw,0); }
+    finally { if(!hadDepth)gl.disable(gl.DEPTH_TEST); }
+  };
+  CanvasRenderer.prototype.airToy=function(w,kind,x,z,lift,yaw,t){
+    const p=this.project(x,z),r=airRadius(kind)*this.canvas.clientWidth/(2*this.half[0]);
+    this.toy(this.ctx,kind,p.x,p.y-lift,r,Math.PI/2-yaw);
+  };
   for (const [kind,obj] of Object.entries(donor)) {
     const im=new Image(); im.src=obj.top; images.set(kind,im);
   }
 }
-module.exports={install};
+module.exports={install,rememberThrow,landedPose};
 

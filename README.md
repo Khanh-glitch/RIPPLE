@@ -67,7 +67,7 @@ A fresh coin budget in each campaign level turns the toys into tactical choices.
 | Bowling ball | 5 | Creates a crater that gathers balls before its rebound scatters them. |
 
 > **Water Lab** gives you all seven tools without campaign restrictions. All seven tools, including the fish, use model-derived previews in the standalone game.
-> Hold a tool in the tray and drag it over the water to aim; release when the marker lights up. You can still select a tool and tap the water to place it.
+> Hold a tool in the tray and drag it over the water to aim; release when the marker lights up to let the toy fall into that spot. You can still select a tool and tap the water to place it.
 
 ---
 

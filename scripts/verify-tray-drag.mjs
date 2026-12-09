@@ -95,8 +95,8 @@ for(const [label,mobile] of [['webgl2',false],['canvas2d',true]]) {
       const d=window.__ripple,p=Object.getPrototypeOf(d.world()),drop=p.drop;
       window.qaDrops=[];
       p.drop=function(...args){window.qaDrops.push(args);return drop.apply(this,args)};
-      const r=d.renderer(),toy=r.toy;window.qaPreviewDraws=0;
-      if(r.gl)r.toy=function(...args){if(args[2]===3)window.qaPreviewDraws++;return toy.apply(this,args)};
+      const r=d.renderer(),air=r.airToy;window.qaPreviewDraws=0;
+      r.airToy=function(...args){if(document.querySelector('.drag-preview')?.hasAttribute('data-native'))window.qaPreviewDraws++;return air.apply(this,args)};
     });
     assert.equal(await page.evaluate(()=>window.__ripple.renderer().kind),label);
     await cta(page,'[data-action="continue"]');
