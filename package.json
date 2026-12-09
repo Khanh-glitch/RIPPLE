@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "build:offline": "node scripts/build-offline.cjs",
+    "promo:assemble": "node scripts/assemble-promo.cjs",
     "test:revision2": "node scripts/verify-revision2.cjs"
   },
   "dependencies": {
@@ -32,3 +33,4 @@
     "vite-plugin-singlefile": "2.3.0"
   }
 }
+
