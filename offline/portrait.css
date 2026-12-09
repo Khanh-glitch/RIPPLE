@@ -60,7 +60,31 @@ html,body{background:#021219;color:#f4fbff;font-family:"Fredoka Variable",ui-rou
 
 
 /* Portable vector icons keep the native labels/buttons and work without emoji fonts. */
-.btn.hero .arrow{font-size:0;display:inline-block;vertical-align:3px}
-.btn.hero .arrow::before{content:"";display:inline-block;width:9px;height:9px;border-right:3px solid currentColor;border-top:3px solid currentColor;transform:rotate(45deg);pointer-events:none}
 .btn[data-action="pause"]{font-size:0}
 .btn[data-action="pause"]::before{content:"";position:absolute;top:calc(50% - 8px);left:calc(50% - 6px);width:4px;height:16px;border-radius:1px;background:#fff;box-shadow:8px 0 #fff;pointer-events:none}
+
+/* Center the two-piece Start label optically, and keep its star tally on a single centered line. */
+.homeprogress{justify-self:center;line-height:1;gap:8px;min-height:19px}
+.homeprogress .stars{align-items:center;line-height:1;letter-spacing:0}
+.homeprogress .stars>span{display:grid;place-items:center;width:1em;height:1em}
+.btn.hero,.btn[data-action="start"]{display:inline-flex;align-items:center;justify-content:center;gap:.45em;line-height:1.15}
+.btn.hero .arrow,.btn[data-action="start"] .arrow{display:grid;place-items:center;flex:0 0 9px;height:11px;margin:0;font-size:0;float:none}
+.btn.hero .arrow::before,.btn[data-action="start"] .arrow::before{content:"";display:block;width:8px;height:8px;border:solid currentColor;border-width:2px 2px 0 0;transform:translateX(-1px) rotate(45deg);pointer-events:none}
+
+/* Only tray items own a touch drag; the rest of the UI retains its native touch behavior. */
+.trayitem{touch-action:none;user-select:none;-webkit-user-select:none}
+.trayitem>*{pointer-events:none}
+.trayitem.drag-source{border-color:#8af4df;background:#144d58}
+.drag-preview{position:absolute;inset:0 auto auto 0;width:0;height:0;pointer-events:none;z-index:4;--reticle:#a5ffe8}
+.drag-preview[data-valid="false"]{--reticle:#ffb995}
+.drag-target,.drag-model,.drag-message,.drag-stem{position:absolute}
+.drag-target{display:grid;place-items:center;width:24px;height:24px;top:-12px;left:-12px;border:2px solid var(--reticle);border-radius:50%;box-shadow:0 0 0 2px #02212bbf,0 0 12px #58ead679}
+.drag-target::after{content:"";width:4px;height:4px;border-radius:50%;background:var(--reticle)}
+.drag-preview[data-valid="false"] .drag-target{border-style:dashed;box-shadow:0 0 0 2px #311e1cbf}
+.drag-preview[data-valid="false"] .drag-target::after{width:7px;height:2px;border-radius:1px}
+.drag-stem{top:min(0px,var(--dy));height:max(var(--dy),calc(-1 * var(--dy)));left:-.5px;width:1px;background:linear-gradient(transparent 15%,var(--reticle) 70%,transparent 96%);opacity:.75}
+.drag-model{width:68px;height:68px;left:calc(var(--dx) - 34px);top:calc(var(--dy) - 34px);object-fit:contain;filter:drop-shadow(0 6px 6px #00131ccc);animation:toy-held 1.7s ease-in-out infinite alternate}
+.drag-preview[data-mesh] .drag-model{visibility:hidden}
+.drag-message{left:var(--dx);top:calc(var(--dy) - 32px);transform:translate(-50%,-100%);color:var(--reticle);background:#052631ed;border:1px solid #a9fff348;border-radius:999px;padding:4px 8px;white-space:nowrap;font:600 10px/1.05 "Fredoka Variable",ui-rounded,system-ui,sans-serif}
+@keyframes toy-held{from{transform:perspective(320px) rotateY(-12deg) rotate(-8deg)}to{transform:perspective(320px) rotateY(12deg) rotate(8deg)}}
+@media(prefers-reduced-motion:reduce){.drag-model{animation:none}}
