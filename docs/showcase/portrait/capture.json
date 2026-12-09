@@ -1,0 +1,96 @@
+{
+  "base": "dda3e9150aa23a357dd4973a0f48e1f55f98b467",
+  "sha": "95003660320bf1146391e818af3672aafbf9c676028ed79c2c142e306eac5259",
+  "events": [
+    [
+      "capture",
+      46,
+      1
+    ],
+    [
+      "capture",
+      98,
+      2
+    ],
+    [
+      "merge",
+      102,
+      0
+    ],
+    [
+      "merge",
+      108,
+      0
+    ],
+    [
+      "capture",
+      129,
+      3
+    ],
+    [
+      "capture",
+      267,
+      4
+    ],
+    [
+      "capture",
+      398,
+      5
+    ],
+    [
+      "capture",
+      504,
+      6
+    ]
+  ],
+  "final": {
+    "score": 107,
+    "stars": [
+      true,
+      true,
+      true
+    ],
+    "count": 3,
+    "pass": true,
+    "stats": {
+      "used": {
+        "pebble": 1
+      },
+      "assists": {
+        "pebble": 1
+      },
+      "captured": 6,
+      "lost": 1,
+      "wrong": 0,
+      "merges": 2,
+      "swaps": 5,
+      "maxTier": 2,
+      "maxCombo": 6,
+      "spent": 1,
+      "earned": 8
+    },
+    "coins": 19,
+    "timeLeft": 95.59999999999971
+  },
+  "lab": {
+    "renderer": "webgl2",
+    "models": [
+      "duck",
+      "sponge",
+      "frog",
+      "fish"
+    ],
+    "tray": 7,
+    "coins": 37
+  },
+  "aim": {
+    "x": 297,
+    "y": 326
+  },
+  "view": [
+    480,
+    854
+  ],
+  "errors": [],
+  "requests": []
+}
