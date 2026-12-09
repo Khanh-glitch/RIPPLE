@@ -1,0 +1,66 @@
+/* Portrait visual treatment from ripple-physics-game-development.
+   Keep the standalone shell/canvas sizes, action controls, and scroll behavior. */
+:root{--rubber-ink:#4a2c00;--rubber-yellow:#ffe066;--rubber-edge:#b86f00;--water-glass:#06303c99;--sky:#7ef0dc}
+html,body{background:#021219;color:#f4fbff;font-family:"Fredoka Variable",ui-rounded,system-ui,sans-serif}
+.eyebrow{color:#cdf8ff;letter-spacing:.25em}
+.homehero{top:12vh}
+.homehero .eyebrow{font-size:13px;letter-spacing:.31em}
+.homehero h1{font:700 clamp(74px,22vw,104px)/.95 "Fredoka Variable",ui-rounded,sans-serif;letter-spacing:-.035em;margin:14px 0 12px;text-transform:uppercase;text-shadow:0 8px 0 #003c5088;color:#fff}
+.homehero h1 span{display:none}
+.homehero p{font:400 18px/1.35 "Fredoka Variable",ui-rounded,sans-serif;color:#eef9ff}
+.homehero .fine{font-size:12px;color:#f9ffffc8}
+.homefoot{max-width:480px;margin:auto;justify-items:center;padding-bottom:max(34px,env(safe-area-inset-bottom));background:linear-gradient(transparent,#06303c56);gap:13px}
+.homeprogress{grid-row:3;font-size:14px}
+.homefoot>.fine{grid-row:4}
+.homegrid{width:min(370px,100%);gap:8px}
+.homegrid .btn{font-size:13px}
+.btn{position:relative;border:1px solid #ffffff41;border-radius:999px;background:linear-gradient(#ffffff40,#ffffff17);color:#fff;min-height:44px;box-shadow:0 4px 0 #06273377,0 8px 16px #0012174d;font-weight:600}
+.btn::after{content:"";position:absolute;left:12%;right:12%;top:6%;height:30%;border-radius:999px;background:linear-gradient(#ffffff74,#ffffff00);pointer-events:none}
+.btn.primary{border-color:#ffe084;background:linear-gradient(#ffe066,#ffb100);color:var(--rubber-ink);font-weight:700;box-shadow:0 6px 0 var(--rubber-edge),0 12px 24px #0006}
+.btn.primary:active{transform:translateY(3px) scale(.99)}
+.btn.hero{width:min(235px,94%);text-align:center;font-size:24px;min-height:59px;padding:10px 19px;border-radius:999px}
+.btn.hero .arrow{float:none;margin-left:4px}
+.btn.icon{background:linear-gradient(#ffffff41,#ffffff1c);border-radius:50%;border-color:#ffffff51}
+.btn.ghost{background:linear-gradient(#ffffff24,#ffffff10);box-shadow:0 3px 0 #06273355}
+.sheethead h2,.bottomsheet h2,.modalcard h2,.chaptersoon h3,.about h3{font-family:"Fredoka Variable",ui-rounded,sans-serif;font-weight:650;color:#f8ffff}
+.fullsheet{background:#031c26c9;backdrop-filter:blur(10px)}
+.levelcard{border-color:#ffffff30;background:#06303c9c;border-radius:23px}
+.levelno{font:700 24px/1 "Fredoka Variable",ui-rounded,sans-serif;min-width:48px;min-height:48px;display:grid;place-items:center;border-radius:50%;color:#4a2c00;background:linear-gradient(#ffe066,#ffb100);box-shadow:0 4px 0 #b86f00}
+.levelcard:disabled .levelno{opacity:.65;background:#475569;color:#cbd5e1;box-shadow:0 4px 0 #334155}
+.bottomsheet{background:#06303cdd;color:#fcffff;border-color:#ffffff2d;border-radius:27px 27px 0 0}
+.goal{border-radius:16px;background:#001e2766;color:#f3fcfd}
+.goal.done,.objective.done{background:#176852b8;border-color:#72efba7a}
+.goalnum,.stars .lit{color:#ffd65c;text-shadow:0 0 6px #f6b43244}
+.toolcard,.trayitem{border-color:#fff4;border-radius:16px;background:#06303cbb;color:#fff}
+.toolcard.selected,.trayitem.selected{border-color:#ffdc70;background:#685a3394;box-shadow:0 0 0 2px #ffe0885e}
+.hud{background:none}
+.hudscore{background:#06303c8f;border-color:#ffffff38;border-radius:17px}
+.scoreline{justify-content:space-between}
+.scoreline strong{font-size:25px;font-weight:700;color:#fff}
+.scoreline small{color:#e0f9ffb0}
+.progress{height:7px;background:#001f2b88}
+.progress>div{background:linear-gradient(90deg,#86eefa,#ffe066)}
+.timer{position:relative;background:#06303cbb;border:0;color:#fff;padding:4px;isolation:isolate}
+.timer::before{content:"";position:absolute;inset:1px;border-radius:50%;background:conic-gradient(var(--sky) calc(var(--time,1)*1turn),#c2efff39 0);z-index:-2}
+.timer::after{content:"";position:absolute;inset:5px;background:#225466;border-radius:50%;z-index:-1}
+.timer small{color:#e0f6ffac}
+.objective{border-radius:30px;background:#06303c83;border-color:#fff2;color:#f0fdffc9;padding:3px 7px}
+.objective b{color:#ffe066}
+.callout:not(:empty),.freehint{border-radius:16px;background:#06303c99;color:#f8ffff;padding:8px 13px;backdrop-filter:blur(4px);font-size:13px;line-height:1.33}
+.freehint{margin-inline:auto}
+.gamefooter{background:none}
+.combo{color:#fff1bd}
+.trayheader #coin,.cost{color:#ffe090}
+.modal{background:#021a24b7}
+.modalcard{background:#06303ceb;border-color:#ffffff2d;box-shadow:0 15px 55px #0006}
+.resultscore{color:#ffe066}
+.settings input[type=range]{accent-color:#ffe066}
+@media(max-height:650px){.homehero{top:24px}.homehero h1{font-size:clamp(68px,20vw,96px)}.homefoot{padding-bottom:10px;gap:8px}}
+@media(prefers-reduced-motion:reduce){.modalcard,.btn,.progress>div{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+
+/* Portable vector icons keep the native labels/buttons and work without emoji fonts. */
+.btn.hero .arrow{font-size:0;display:inline-block;vertical-align:3px}
+.btn.hero .arrow::before{content:"";display:inline-block;width:9px;height:9px;border-right:3px solid currentColor;border-top:3px solid currentColor;transform:rotate(45deg);pointer-events:none}
+.btn[data-action="pause"]{font-size:0}
+.btn[data-action="pause"]::before{content:"";position:absolute;top:calc(50% - 8px);left:calc(50% - 6px);width:4px;height:16px;border-radius:1px;background:#fff;box-shadow:8px 0 #fff;pointer-events:none}

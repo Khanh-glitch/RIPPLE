@@ -4,8 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "npm run build:offline && vite preview",
+    "build": "npm run build:offline",
     "preview": "vite preview",
     "build:offline": "node scripts/build-offline.cjs",
     "test:revision2": "node scripts/verify-revision2.cjs"
@@ -13,6 +13,7 @@
   "dependencies": {
     "@fontsource-variable/fredoka": "^5.3.1",
     "clsx": "2.1.1",
+    "fflate": "0.8.2",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "tailwind-merge": "3.4.0",
