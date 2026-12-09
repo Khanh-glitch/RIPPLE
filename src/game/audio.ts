@@ -1,113 +1,134 @@
-// Procedural WebAudio sound design — zero audio files, works fully offline.
-// Signature: soft water "bloops" + rubber thuds + glassy pentatonic chimes that rise with tier and combo.
+// Recorded, offline ASMR. See docs/sfx-asmr.md for CC0 provenance.
+// The original pentatonic music and slider contract are unchanged.
+import { ASMR_BANK } from './asmr-bank';
 const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 const hz = (base: number, semis: number) => base * Math.pow(2, semis / 12);
+const landings = new Set(['pebble','duck','sponge','bomb','fish','frog','bowling']);
+const cooldown: Record<string,number> = {ui:.027,tap:.028,hit:.042,bonk:.045,hop:.05,drop:.026,splash:.043};
+type Cue = {tier?: number; combo?: number; v?: number; kind?: string};
+type Voice = {node: AudioBufferSourceNode; gain: GainNode; end: number; priority: number};
 
 class AudioEngine {
   ctx: AudioContext | null = null;
   master!: GainNode; sfx!: GainNode; music!: GainNode;
-  noise!: AudioBuffer;
   sfxVol = 0.8; musicVol = 0.5;
+  ready: Promise<void> = Promise.resolve();
   private ambient = false;
   private nextNote = 0;
+  private buffers = new Map<string,AudioBuffer>();
+  private played = new Map<string,number>();
+  private variants = new Map<string,number>();
+  private voices: Voice[] = [];
+  private pending: {name:string;cue:Cue;at:number}[] = [];
+  private loading = true;
+  private water?: AudioBufferSourceNode;
 
   init() {
-    if (this.ctx) { if (this.ctx.state === "suspended") void this.ctx.resume(); return; }
+    if (this.ctx) { if (this.ctx.state === 'suspended') void this.ctx.resume().catch(()=>{}); return; }
     const AC = window.AudioContext || (window as any).webkitAudioContext;
     if (!AC) return;
     const c = (this.ctx = new AC());
     this.master = c.createGain(); this.master.gain.value = 0.9; this.master.connect(c.destination);
-    this.sfx = c.createGain(); this.sfx.gain.value = this.sfxVol; this.sfx.connect(this.master);
+    this.sfx = c.createGain(); this.sfx.gain.value = this.sfxVol;
+    const limit=c.createDynamicsCompressor();
+    limit.threshold.value=-12;limit.knee.value=5;limit.ratio.value=4;
+    limit.attack.value=.004;limit.release.value=.13;
+    this.sfx.connect(limit);limit.connect(this.master);
     this.music = c.createGain(); this.music.gain.value = this.musicVol * 0.5; this.music.connect(this.master);
-    const len = c.sampleRate * 2;
-    this.noise = c.createBuffer(1, len, c.sampleRate);
-    const d = this.noise.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = w * 0.5 + last * 6; }
-    this.startAmbient();
+    this.ambient = true; this.nextNote = c.currentTime + 1;
+    window.setInterval(() => this.musicTick(), 400);
+    this.ready = this.loadSamples(c);
   }
   setVolumes(s: number, m: number) {
     this.sfxVol = s; this.musicVol = m;
     if (this.ctx) { this.sfx.gain.value = s; this.music.gain.value = m * 0.5; }
   }
-
-  private osc(type: OscillatorType, f0: number, f1: number, dur: number, vol: number, delay = 0, dest?: AudioNode) {
-    const c = this.ctx!, t = c.currentTime + delay;
-    const o = c.createOscillator(), g = c.createGain();
-    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.012, dur * 0.2)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(dest ?? this.sfx); o.start(t); o.stop(t + dur + 0.05);
+  private async loadSamples(c: AudioContext) {
+    const urls=Object.entries(ASMR_BANK);
+    await Promise.all(urls.map(async ([k,base64])=>{
+      try {
+        const b=Uint8Array.from(atob(base64),ch=>ch.charCodeAt(0));
+        this.buffers.set(k,await c.decodeAudioData(b.buffer));
+        if(k==='waterbed')this.startWater();
+      } catch (err) { console.warn('RIPPLE audio: could not decode '+k,err); }
+    }));
+    this.loading=false;
+    for(const e of this.pending.splice(0))
+      if(c.currentTime-e.at<.22)this.play(e.name,e.cue);
   }
-  private nz(dur: number, vol: number, f0: number, f1: number, q = 1, type: BiquadFilterType = "bandpass", delay = 0) {
-    const c = this.ctx!, t = c.currentTime + delay;
-    const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true;
-    const f = c.createBiquadFilter(); f.type = type; f.Q.value = q;
-    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
-    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f); f.connect(g); g.connect(this.sfx); s.start(t, Math.random()); s.stop(t + dur + 0.05);
-  }
-
-  play(name: string, p: { tier?: number; combo?: number; v?: number; kind?: string } = {}) {
-    if (!this.ctx || this.sfxVol <= 0) return;
-    const jitter = 1 + (Math.random() - 0.5) * 0.06;
-    switch (name) {
-      case "ui": this.osc("sine", 700 * jitter, 520, 0.07, 0.18); break;
-      case "tap": this.osc("sine", 560 * jitter, 170, 0.2, 0.42); this.nz(0.12, 0.1, 2400, 900, 0.8); break;
-      case "badtap": this.osc("sine", 180, 120, 0.12, 0.18); break;
-      case "splash": this.nz(0.28, 0.22, 3200, 700, 0.9); break;
-      case "hit": { const v = Math.min(1, (p.v ?? 1) / 4); this.osc("sine", 190 * jitter, 70, 0.14, 0.25 + 0.3 * v); this.nz(0.06, 0.05 * v, 1800, 600, 1); break; }
-      case "merge": {
-        const n = PENTA[Math.min(PENTA.length - 1, (p.tier ?? 2) * 1)], f = hz(330, n);
-        this.osc("triangle", f, f, 0.5, 0.32); this.osc("sine", f * 2, f * 2, 0.45, 0.16, 0.0); this.osc("sine", f * 1.5, f * 1.5, 0.5, 0.2, 0.07);
-        this.osc("sine", 300, 900, 0.12, 0.2); this.nz(0.2, 0.1, 2000, 4500, 1.2); break;
+  private startWater(){
+    const c=this.ctx,b=this.buffers.get('waterbed');
+    if(!c||!b||this.water)return;
+    // Trim MP3 encoder padding and overlap the final 75 ms into the start.
+    const sr=b.sampleRate,first=Math.round(.052*sr),last=Math.min(b.length-Math.round(.034*sr),first+14*sr);
+    const fade=Math.round(.075*sr),len=last-first-fade;
+    const loop=c.createBuffer(b.numberOfChannels,len,sr);
+    for(let ch=0;ch<b.numberOfChannels;ch++){
+      const s=b.getChannelData(ch),a=loop.getChannelData(ch);
+      for(let i=0;i<len;i++){
+        if(i<fade){
+          const f=.5-.5*Math.cos(Math.PI*i/fade);
+          a[i]=s[first+len+i]*(1-f)+s[first+i]*f;
+        }else a[i]=s[first+i];
       }
-      case "swap": this.osc("sine", 330, 660, 0.13, 0.28); this.osc("sine", 660, 330, 0.16, 0.24, 0.1); this.osc("triangle", 495, 495, 0.2, 0.14, 0.05); break;
-      case "capture": {
-        const cb = Math.max(1, p.combo ?? 1), f = hz(392, PENTA[Math.min(PENTA.length - 1, cb - 1 + (p.tier ?? 1) - 1)]);
-        this.osc("sine", 300, 80, 0.3, 0.45); this.nz(0.3, 0.2, 1800, 300, 0.8, "lowpass");
-        this.osc("triangle", f, f, 0.55, 0.3, 0.12); this.osc("sine", f * 2, f * 2, 0.5, 0.15, 0.14); this.osc("sine", f * 3, f * 3, 0.3, 0.06, 0.16); break;
-      }
-      case "lost": this.osc("sine", 240, 50, 0.45, 0.38); this.nz(0.35, 0.16, 1200, 200, 0.7, "lowpass"); this.osc("triangle", 160, 110, 0.4, 0.14, 0.12); break;
-      case "drop": this.osc("sine", 900 * jitter, 300, 0.12, 0.06); break;
-      case "land": {
-        const k = p.kind;
-        if (k === "bowling") { this.osc("sine", 120, 35, 0.6, 0.7); this.nz(0.7, 0.4, 1500, 120, 0.6, "lowpass"); }
-        else if (k === "pebble") { this.osc("sine", 700 * jitter, 240, 0.12, 0.35); this.nz(0.14, 0.18, 3500, 1200, 1); }
-        else if (k === "duck") { this.osc("square", 900, 1500, 0.09, 0.07); this.osc("square", 1500, 1100, 0.1, 0.07, 0.1); this.nz(0.2, 0.15, 2500, 800, 1); }
-        else if (k === "sponge") { this.nz(0.3, 0.2, 900, 300, 0.5, "lowpass"); }
-        else if (k === "bomb") { this.osc("sine", 500, 250, 0.1, 0.25); this.nz(0.5, 0.06, 5000, 7000, 3, "highpass"); }
-        else if (k === "fish") { this.nz(0.2, 0.2, 2000, 700, 1); for (let i = 0; i < 3; i++) this.osc("sine", 600 + i * 220, 900 + i * 300, 0.07, 0.12, 0.05 + i * 0.07); }
-        else this.nz(0.25, 0.25, 3000, 800, 0.9);
-        break;
-      }
-      case "explode": this.osc("sine", 140, 28, 0.7, 0.75); this.nz(0.8, 0.5, 4000, 150, 0.6, "lowpass"); this.nz(0.3, 0.2, 5000, 1500, 1); break;
-      case "hop": this.osc("square", 140, 110, 0.07, 0.09); this.osc("square", 190, 150, 0.08, 0.09, 0.08); this.nz(0.14, 0.12, 2500, 900, 1); break;
-      case "bonk": this.osc("sine", 260, 90, 0.1, 0.22); break;
-      case "star": { const f = hz(440, PENTA[(p.v ?? 0) * 2]); this.osc("triangle", f, f, 0.6, 0.35); this.osc("sine", f * 2, f * 2, 0.6, 0.18); this.nz(0.25, 0.1, 3000, 6000, 1.5); break; }
-      case "win": [0, 4, 7, 12].forEach((s, i) => this.osc("triangle", hz(392, s), hz(392, s), 0.7, 0.28, i * 0.11)); break;
-      case "fail": [0, -3, -7].forEach((s, i) => this.osc("sine", hz(330, s), hz(330, s) * 0.97, 0.55, 0.28, i * 0.16)); break;
-      case "tick": this.osc("sine", 1200, 1000, 0.04, 0.12); break;
     }
+    const n=this.water=c.createBufferSource(),level=c.createGain();
+    n.buffer=loop;n.loop=true;level.gain.value=.42;
+    n.connect(level);level.connect(this.music);n.start();
   }
-
-  private startAmbient() {
-    const c = this.ctx!;
-    const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true;
-    const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 420; f.Q.value = 0.4;
-    const g = c.createGain(); g.gain.value = 0.22;
-    const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 0.11; lg.gain.value = 0.09;
-    lfo.connect(lg); lg.connect(g.gain); lfo.start();
-    s.connect(f); f.connect(g); g.connect(this.music); s.start();
-    this.ambient = true; this.nextNote = c.currentTime + 1;
-    window.setInterval(() => this.musicTick(), 400);
+  private nextVariant(key:string, count:number) {
+    const i=this.variants.get(key)??0;this.variants.set(key,(i+1)%count);return key+i;
+  }
+  private sample(id:string,level:number,rate:number,priority=1,delay=0) {
+    const c=this.ctx,b=this.buffers.get(id);
+    if(!c||!b)return;
+    const now=c.currentTime,t=now+delay;
+    this.voices=this.voices.filter(v=>v.end>now);
+    if(this.voices.length>=10){
+      const i=this.voices.findIndex(v=>v.priority<priority);
+      if(i<0)return;
+      const old=this.voices.splice(i,1)[0];
+      old.gain.gain.cancelScheduledValues(now);
+      old.gain.gain.setTargetAtTime(0,now,.004);
+      old.node.stop(now+.016);
+    }
+    const node=c.createBufferSource(),gain=c.createGain();
+    node.buffer=b;node.playbackRate.value=rate;gain.gain.value=level;
+    node.connect(gain);gain.connect(this.sfx);node.start(t);
+    this.voices.push({node,gain,priority,end:t+b.duration/rate});
+    node.onended=()=>{node.disconnect();gain.disconnect();this.voices=this.voices.filter(v=>v.node!==node);};
+  }
+  play(name: string, p: Cue = {}) {
+    const c=this.ctx;
+    if(!c||this.sfxVol<=0)return;
+    if(this.loading){
+      if(this.pending.length<12)this.pending.push({name,cue:p,at:c.currentTime});
+      return;
+    }
+    const at=c.currentTime;
+    if((this.played.get(name)??-100)+(cooldown[name]??0)>at)return;
+    this.played.set(name,at);
+    const jitter=1+(Math.random()-.5)*.044;
+    const tier=Math.min(6,Math.max(1,p.tier??1)),combo=Math.min(5,Math.max(1,p.combo??1));
+    if(name==='tap')this.sample(this.nextVariant(name,3),1,jitter,2);
+    else if(name==='ui')this.sample(this.nextVariant(name,2),.9,jitter);
+    else if(name==='hit')this.sample(this.nextVariant(name,3),.47+Math.min(4,Math.max(0,p.v??1))*.115,jitter);
+    else if(name==='land')this.sample(p.kind&&landings.has(p.kind)?p.kind:'splash',1,jitter,3);
+    else if(name==='capture'){
+      this.sample(name,1,.98+(tier-1)*.045,4);
+      if(combo>1)this.sample('captureChain',Math.min(1,.57+.1*combo),.91+combo*.07,4,.12);
+    }
+    else if(name==='merge')this.sample(name,1,.88+tier*.075,4);
+    else if(name==='star')this.sample(name,1,.89+Math.min(3,p.v??0)*.09,4);
+    else this.sample(name,1,jitter,['explode','win','fail','lost'].includes(name)?4:2);
   }
   private musicTick() {
     const c = this.ctx; if (!c || !this.ambient || this.musicVol <= 0) return;
     if (c.currentTime < this.nextNote) return;
-    // sparse pentatonic drops, like droplets in a quiet pond
+    // Original sparse pentatonic drops.
     const n = PENTA[(Math.random() * 7) | 0], f = hz(261.6, n + (Math.random() < 0.3 ? 12 : 0));
     const t = c.currentTime;
-    const o = c.createOscillator(), g = c.createGain(); o.type = "sine"; o.frequency.value = f;
+    const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f;
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.14, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
     o.connect(g); g.connect(this.music); o.start(t); o.stop(t + 2.3);
     this.nextNote = t + 1.2 + Math.random() * 2.6;
