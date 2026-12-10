@@ -1,28 +1,28 @@
 <p align="right"><sub><a href="#01--chạm-ghép-thu"><strong>GAMEPLAY</strong></a> &nbsp;·&nbsp; <a href="#03--bảy-món-đồ-chơi"><strong>THE TOYBOX</strong></a> &nbsp;·&nbsp; <a href="#05--chạy-trên-máy">CHẠY TRÊN MÁY</a></sub></p>
 
-<a href="https://ripple-five-xi.vercel.app/"><picture><source media="(max-width: 640px)" srcset="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/b81c8ea683c5e8239346a9e294211f03bd024701/docs/showcase/readme-v3/cover-compact.webp"/><img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/b81c8ea683c5e8239346a9e294211f03bd024701/docs/showcase/readme-v3/cover-wide.webp" width="100%" alt="RIPPLE / Stillwater Logo chữ của RIPPLE trên nền ảnh chụp trực tiếp trong Water Lab"/></picture></a>
+<a href="https://ripple-five-xi.vercel.app/"><picture><source media="(max-width: 640px)" srcset="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/9fce1b0e0dab3df307c6c7aa395e0923655b1cd2/docs/showcase/readme-v3/cover-compact.webp"/><img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/9fce1b0e0dab3df307c6c7aa395e0923655b1cd2/docs/showcase/readme-v3/cover-wide.webp" width="100%" alt="RIPPLE / Stillwater Logo chữ của RIPPLE trên nền ảnh chụp trực tiếp trong Water Lab"/></picture></a>
 
-<p align="center"><a href="https://ripple-five-xi.vercel.app/"><img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/b81c8ea683c5e8239346a9e294211f03bd024701/docs/showcase/readme-v3/play.svg" width="252" alt="Chơi RIPPLE ngay trên trình duyệt"/></a><br/><sub><a href="dist/index.html">Bản HTML offline</a> &nbsp;·&nbsp; <a href="#04--bên-dưới-mặt-nước">Bên dưới mặt nước</a></sub></p>
+<p align="center"><a href="https://ripple-five-xi.vercel.app/"><img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/9fce1b0e0dab3df307c6c7aa395e0923655b1cd2/docs/showcase/readme-v3/play.svg" width="252" alt="Chơi RIPPLE ngay trên trình duyệt"/></a><br/><sub><a href="dist/index.html">Bản HTML offline</a> &nbsp;·&nbsp; <a href="#04--bên-dưới-mặt-nước">Bên dưới mặt nước</a></sub></p>
 
 <p align="center"><sub>CHUỘT & CẢM ỨNG &nbsp; / &nbsp; VI / EN &nbsp; / &nbsp; MỘT FILE HTML ĐỂ MANG ĐI</sub></p>
 
-<picture><source media="(max-width: 640px)" srcset="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/b81c8ea683c5e8239346a9e294211f03bd024701/docs/showcase/readme-v3/lede-compact.webp"/><img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/b81c8ea683c5e8239346a9e294211f03bd024701/docs/showcase/readme-v3/lede-wide.webp" width="100%" alt="Một gợn sóng nhỏ Một bàn chơi đổi khác Chạm để đẩy bóng, ghép cùng màu cùng cấp, rồi đưa bóng về đúng lỗ."/></picture>
+<picture><source media="(max-width: 640px)" srcset="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/9fce1b0e0dab3df307c6c7aa395e0923655b1cd2/docs/showcase/readme-v3/lede-compact.webp"/><img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/9fce1b0e0dab3df307c6c7aa395e0923655b1cd2/docs/showcase/readme-v3/lede-wide.webp" width="100%" alt="Một gợn sóng nhỏ Một bàn chơi đổi khác Chạm để đẩy bóng, ghép cùng màu cùng cấp, rồi đưa bóng về đúng lỗ."/></picture>
 
 ## 01 / Chạm Ghép Thu
 
 **Bạn chạm vào nước, sóng làm phần còn lại** Đẩy bóng từ phía sau, cho hai bóng cùng màu và cùng cấp gặp nhau, rồi đưa quả bóng lớn hơn về chiếc lỗ phù hợp. Mỗi gợn sóng có thể mở ra một chuỗi va chạm mới.
 
-<a href="https://ripple-five-xi.vercel.app/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/b81c8ea683c5e8239346a9e294211f03bd024701/docs/showcase/readme-v3/gameplay-still.webp"/><img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/b81c8ea683c5e8239346a9e294211f03bd024701/docs/showcase/readme-v3/gameplay.webp" width="100%" alt="Gameplay thật: những lần chạm tạo sóng, hai bóng vàng ghép thành một và được đưa vào lỗ cùng màu."/></picture></a>
+<a href="https://ripple-five-xi.vercel.app/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/9fce1b0e0dab3df307c6c7aa395e0923655b1cd2/docs/showcase/readme-v3/gameplay-still.webp"/><img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/9fce1b0e0dab3df307c6c7aa395e0923655b1cd2/docs/showcase/readme-v3/gameplay.webp" width="100%" alt="Gameplay thật: những lần chạm tạo sóng, hai bóng vàng ghép thành một và được đưa vào lỗ cùng màu."/></picture></a>
 
 <p align="center"><sub>Gameplay quay trực tiếp từ runtime WebGL2 · Sóng, ghép bóng và thu bóng đều đến từ mô phỏng thật.</sub></p>
 
-- **Cầm lên, ngắm, thả.** Đồ chơi nằm phía trên ngón tay, rơi theo vị trí đang ngắm và có thể thả cả ngoài vòng phao.
-- **Học bằng cách chơi.** Những thử nghiệm ngắn dạy chạm nước, ghép bóng và bật bóng qua vịt; tiến tiếp nhờ kết quả bạn vừa tạo ra.
-- **Nghe mặt nước.** Tiếng chạm, đồ chơi, bong bóng và nền nước thu sẵn đi cùng các chuyển động, với âm lượng nhạc và hiệu ứng riêng.
+- **Cầm lên, ngắm, thả** Đồ chơi nằm phía trên ngón tay, rơi theo vị trí đang ngắm và có thể thả cả ngoài vòng phao.
+- **Học bằng cách chơi** Những thử nghiệm ngắn dạy chạm nước, ghép bóng và bật bóng qua vịt; tiến tiếp nhờ kết quả bạn vừa tạo ra.
+- **Nghe mặt nước** Tiếng chạm, đồ chơi, bong bóng và nền nước thu sẵn đi cùng các chuyển động, với âm lượng nhạc và hiệu ứng riêng.
 
 ## 02 / Hai cách tận hưởng mặt hồ
 
-<img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/b81c8ea683c5e8239346a9e294211f03bd024701/docs/showcase/readme-v3/worlds.webp" width="100%" alt="Hai cảnh trong game: Stillwater với các lỗ màu và mục tiêu của màn chơi; Water Lab với nhiều đồ chơi và bóng trên mặt nước."/>
+<img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/9fce1b0e0dab3df307c6c7aa395e0923655b1cd2/docs/showcase/readme-v3/worlds.webp" width="100%" alt="Hai cảnh trong game: Stillwater với các lỗ màu và mục tiêu của màn chơi; Water Lab với nhiều đồ chơi và bóng trên mặt nước."/>
 
 **Stillwater** là hành trình 11 màn với tối đa 33 ngôi sao. Hướng sóng, cấp bóng, những lần ghép và số xu còn lại đều trở thành một phần của lời giải. Đồ chơi và khay mang theo được mở dần qua tiến trình.
 
@@ -30,9 +30,9 @@
 
 ## 03 / Bảy món đồ chơi
 
-**Một khay nhỏ, nhiều cách phối hợp.** Công năng hiện ra qua chính chuyển động: bọt biển ngậm nước rồi co lại khi xả, cá quẫy đuôi lúc đẩy bóng, ếch co chân trước khi nhảy, vịt nghiêng theo sóng và bom truyền vụ nổ sang nhau.
+**Một khay nhỏ, nhiều cách phối hợp** Công năng hiện ra qua chính chuyển động: bọt biển ngậm nước rồi co lại khi xả, cá quẫy đuôi lúc đẩy bóng, ếch co chân trước khi nhảy, vịt nghiêng theo sóng và bom truyền vụ nổ sang nhau.
 
-<img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/b81c8ea683c5e8239346a9e294211f03bd024701/docs/showcase/readme-v3/toys.webp" width="100%" alt="Bảy mô hình đồ chơi thật của RIPPLE: đá cuội, vịt cao su, bọt biển, bom nước, cá, ếch và bóng bowling."/>
+<img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/9fce1b0e0dab3df307c6c7aa395e0923655b1cd2/docs/showcase/readme-v3/toys.webp" width="100%" alt="Bảy mô hình đồ chơi thật của RIPPLE: đá cuội, vịt cao su, bọt biển, bom nước, cá, ếch và bóng bowling."/>
 
 | Đồ chơi | Cách bạn dùng |
 | :-- | :-- |
@@ -50,9 +50,9 @@ Phao giữ bóng trong bàn bằng va chạm đàn hồi, nhún theo nước và
 
 ## 04 / Bên dưới mặt nước
 
-**Một runtime trình duyệt, một mô phỏng nước dùng chung cho cách chơi và cách hiển thị.** Luật chơi chạy theo bước cố định; các renderer đọc trạng thái để tạo ra hình ảnh và chuyển động.
+**Một runtime trình duyệt, một mô phỏng nước dùng chung cho cách chơi và cách hiển thị** Luật chơi chạy theo bước cố định; các renderer đọc trạng thái để tạo ra hình ảnh và chuyển động.
 
-<img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/b81c8ea683c5e8239346a9e294211f03bd024701/docs/showcase/readme-v3/runtime.svg" width="100%" alt="Sơ đồ runtime: chuột và chạm đưa lệnh vào World 60 Hz; mô phỏng nước 160 × 320 dùng cho vật lý và hai renderer WebGL2 hoặc Canvas2D."/>
+<img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/9fce1b0e0dab3df307c6c7aa395e0923655b1cd2/docs/showcase/readme-v3/runtime.svg" width="100%" alt="Sơ đồ runtime: chuột và chạm đưa lệnh vào World 60 Hz; mô phỏng nước 160 × 320 dùng cho vật lý và hai renderer WebGL2 hoặc Canvas2D."/>
 
 | Hệ thống | Cách triển khai |
 | :-- | :-- |
@@ -123,7 +123,7 @@ Tiến trình được lưu theo trình duyệt và địa chỉ trang. Bản lo
 ---
 
 <div align="center">
-<img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/b81c8ea683c5e8239346a9e294211f03bd024701/docs/brand/ripple-v1/ripple-mark-128.png" width="72" height="72" alt="Biểu tượng R gợn sóng của RIPPLE"/>
+<img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/9fce1b0e0dab3df307c6c7aa395e0923655b1cd2/docs/brand/ripple-v1/ripple-mark-128.png" width="72" height="72" alt="Biểu tượng R gợn sóng của RIPPLE"/>
 <br/><strong>RIPPLE / STILLWATER</strong><br/>
 <sub>Chạm để khám phá</sub><br/><br/>
 <a href="https://ripple-five-xi.vercel.app/"><strong>Trở lại mặt nước →</strong></a><br/><br/>
