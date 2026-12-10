@@ -1,0 +1,14 @@
+{
+  "source": "Fresh native WebGL2 captures, no source image enlargement",
+  "desktop": [
+    3200,
+    2000
+  ],
+  "mobile": [
+    1800,
+    2400
+  ],
+  "deviceScaleFactor": 2,
+  "export": "lossless WebP",
+  "coverText": "Logo only; slogans, small labels and statistics removed"
+}
