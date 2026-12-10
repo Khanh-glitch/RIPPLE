@@ -1,0 +1,206 @@
+[
+  {
+    "name": "desktop",
+    "width": 1120,
+    "overflow": false,
+    "images": [
+      {
+        "alt": "Xem gameplay",
+        "loaded": true,
+        "current": "nav-gameplay.svg"
+      },
+      {
+        "alt": "Khám phá đồ chơi",
+        "loaded": true,
+        "current": "nav-toybox.svg"
+      },
+      {
+        "alt": "Khám phá runtime",
+        "loaded": true,
+        "current": "nav-engineering.svg"
+      },
+      {
+        "alt": "RIPPLE / Stillwater Logo chữ của RIPPLE trên nền ả",
+        "loaded": true,
+        "current": "cover-wide.webp"
+      },
+      {
+        "alt": "Chơi RIPPLE ngay trên trình duyệt",
+        "loaded": true,
+        "current": "play.svg"
+      },
+      {
+        "alt": "01 / Sóng là cách bạn chơi",
+        "loaded": true,
+        "current": "heading-gameplay.webp"
+      },
+      {
+        "alt": "Gameplay thật: sóng đẩy hai bóng vàng ghép thành m",
+        "loaded": true,
+        "current": "gameplay.webp"
+      },
+      {
+        "alt": "02 / Một khay, nhiều cách giải",
+        "loaded": true,
+        "current": "heading-toybox.webp"
+      },
+      {
+        "alt": "Cá thật trong runtime quẫy đuôi, bơi tới và đẩy qu",
+        "loaded": true,
+        "current": "fish.webp"
+      },
+      {
+        "alt": "Ếch co chân rồi nhảy dọc mặt nước, tạo xung sóng k",
+        "loaded": true,
+        "current": "frog.webp"
+      },
+      {
+        "alt": "Ba quả bom thật kích nổ lần lượt, nước bắn lên và ",
+        "loaded": true,
+        "current": "chain.webp"
+      },
+      {
+        "alt": "Bowling rơi xuống gom bóng; bọt biển hấp thụ năng ",
+        "loaded": true,
+        "current": "gather.webp"
+      },
+      {
+        "alt": "03 / Hai cách nghịch nước",
+        "loaded": true,
+        "current": "heading-worlds.webp"
+      },
+      {
+        "alt": "Ảnh chơi Stillwater thật với mục tiêu, lỗ màu và k",
+        "loaded": true,
+        "current": "mode-stillwater.webp"
+      },
+      {
+        "alt": "Water Lab thật với khay đủ bảy món đồ chơi và các ",
+        "loaded": true,
+        "current": "mode-lab.webp"
+      },
+      {
+        "alt": "04 / Bên dưới mặt nước",
+        "loaded": true,
+        "current": "heading-engineering.webp"
+      },
+      {
+        "alt": "Kiến trúc RIPPLE: chuột và chạm đưa lệnh vào World",
+        "loaded": true,
+        "current": "runtime.svg"
+      },
+      {
+        "alt": "05 / Mang mặt hồ về máy",
+        "loaded": true,
+        "current": "heading-run.webp"
+      },
+      {
+        "alt": "Biểu tượng R gợn sóng của RIPPLE",
+        "loaded": true,
+        "current": "ripple-mark-128.png"
+      }
+    ]
+  },
+  {
+    "name": "mobile",
+    "width": 390,
+    "overflow": false,
+    "images": [
+      {
+        "alt": "Xem gameplay",
+        "loaded": true,
+        "current": "nav-gameplay.svg"
+      },
+      {
+        "alt": "Khám phá đồ chơi",
+        "loaded": true,
+        "current": "nav-toybox.svg"
+      },
+      {
+        "alt": "Khám phá runtime",
+        "loaded": true,
+        "current": "nav-engineering.svg"
+      },
+      {
+        "alt": "RIPPLE / Stillwater Logo chữ của RIPPLE trên nền ả",
+        "loaded": true,
+        "current": "cover-compact.webp"
+      },
+      {
+        "alt": "Chơi RIPPLE ngay trên trình duyệt",
+        "loaded": true,
+        "current": "play.svg"
+      },
+      {
+        "alt": "01 / Sóng là cách bạn chơi",
+        "loaded": true,
+        "current": "heading-gameplay-compact.webp"
+      },
+      {
+        "alt": "Gameplay thật: sóng đẩy hai bóng vàng ghép thành m",
+        "loaded": true,
+        "current": "gameplay.webp"
+      },
+      {
+        "alt": "02 / Một khay, nhiều cách giải",
+        "loaded": true,
+        "current": "heading-toybox-compact.webp"
+      },
+      {
+        "alt": "Cá thật trong runtime quẫy đuôi, bơi tới và đẩy qu",
+        "loaded": true,
+        "current": "fish.webp"
+      },
+      {
+        "alt": "Ếch co chân rồi nhảy dọc mặt nước, tạo xung sóng k",
+        "loaded": true,
+        "current": "frog.webp"
+      },
+      {
+        "alt": "Ba quả bom thật kích nổ lần lượt, nước bắn lên và ",
+        "loaded": true,
+        "current": "chain.webp"
+      },
+      {
+        "alt": "Bowling rơi xuống gom bóng; bọt biển hấp thụ năng ",
+        "loaded": true,
+        "current": "gather.webp"
+      },
+      {
+        "alt": "03 / Hai cách nghịch nước",
+        "loaded": true,
+        "current": "heading-worlds-compact.webp"
+      },
+      {
+        "alt": "Ảnh chơi Stillwater thật với mục tiêu, lỗ màu và k",
+        "loaded": true,
+        "current": "mode-stillwater.webp"
+      },
+      {
+        "alt": "Water Lab thật với khay đủ bảy món đồ chơi và các ",
+        "loaded": true,
+        "current": "mode-lab.webp"
+      },
+      {
+        "alt": "04 / Bên dưới mặt nước",
+        "loaded": true,
+        "current": "heading-engineering-compact.webp"
+      },
+      {
+        "alt": "Kiến trúc RIPPLE: chuột và chạm đưa lệnh vào World",
+        "loaded": true,
+        "current": "runtime.svg"
+      },
+      {
+        "alt": "05 / Mang mặt hồ về máy",
+        "loaded": true,
+        "current": "heading-run-compact.webp"
+      },
+      {
+        "alt": "Biểu tượng R gợn sóng của RIPPLE",
+        "loaded": true,
+        "current": "ripple-mark-128.png"
+      }
+    ]
+  }
+]
