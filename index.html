@@ -2,12 +2,35 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+    />
     <meta name="theme-color" content="#082f37" />
-    <title>RIPPLE · Stillwater — a water physics puzzle</title>
+    <title>RIPPLE · Stillwater</title>
+    <style>
+      html,body { margin: 0; height: 100%; background: #07515a; }
+      /*__BOOT_STYLES__*/
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root" inert aria-hidden="true" aria-busy="true"></div>
+    <section id="boot" aria-label="Loading RIPPLE">
+      <div class="boot-content">
+        <p class="boot-edition">STILLWATER</p>
+        <img id="boot-logo" class="boot-logo" src="__BOOT_LOGO__" width="800" height="408" alt="RIPPLE" fetchpriority="high" />
+        <div class="boot-loading">
+          <div id="boot-progress" class="boot-track" role="progressbar" aria-label="Preparing the game" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0" aria-valuetext="Opening the pond">
+            <div class="boot-fill"></div>
+          </div>
+          <p id="boot-caption" class="boot-caption" role="status">Opening the pond</p>
+          <button id="boot-retry" hidden>Try again</button>
+        </div>
+        <noscript>Enable JavaScript to play RIPPLE</noscript>
+      </div>
+      <img id="boot-water" src="__BOOT_WATER__" alt="" aria-hidden="true" />
+    </section>
+    <script>/*__BOOT_SCRIPT__*/</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

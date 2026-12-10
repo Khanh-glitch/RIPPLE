@@ -5,7 +5,7 @@ import { GRID, HX, HZ } from "../engine/water";
 import { COLORS, OBJECTS, TOOL_RULES, radiusOf, holeRadius, type ObjKind } from "../engine/defs";
 import { framePond, type FrameInsets } from "./framing";
 import modelsRaw from "../assets/models.json?raw";
-import bedURL from "../assets/stillwater.webp";
+import { bootWaterUrl as bedURL } from "../boot";
 import { vertWater, fragWater, vertMesh, fragMesh, vertPart, fragPart } from "./shaders";
 import { orient, ident4, mul4, pivotRot, type M4 } from "./mat";
 
@@ -70,7 +70,7 @@ export interface FrameUI {
   hoverTool?: number | null;
   lang: "vi" | "en";
   insets: FrameInsets;
-  mode: "play" | "home";
+  mode: "play" | "home" | "menu";
 }
 
 export class PondRenderer {
@@ -105,6 +105,7 @@ export class PondRenderer {
   private mrot = new Float32Array(9);
   w = 1; h = 1; dpr = 1;
   lost = false;
+  bedReady = false;
 
   constructor(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -138,10 +139,16 @@ export class PondRenderer {
     for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]] as const) g.texParameteri(g.TEXTURE_2D, k, v);
     const im = new Image();
     im.onload = () => {
-      g.activeTexture(g.TEXTURE1);
-      g.bindTexture(g.TEXTURE_2D, this.bedTex);
-      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, im);
+      if (this.lost) { window.RIPPLE_BOOT?.fail(); return; }
+      try {
+        g.activeTexture(g.TEXTURE1);
+        g.bindTexture(g.TEXTURE_2D, this.bedTex);
+        g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, im);
+        this.bedReady = true;
+        window.RIPPLE_BOOT?.step(3, navigator.language.toLowerCase().startsWith("vi") ? "Đang đánh thức mặt nước" : "Waking the water");
+      } catch (error) { window.RIPPLE_BOOT?.fail(); console.error(error); }
     };
+    im.onerror = () => window.RIPPLE_BOOT?.fail();
     im.src = bedURL;
     this.sphere = this.makeSphere();
     // particles
@@ -155,7 +162,7 @@ export class PondRenderer {
       g.enableVertexAttribArray(l);
       g.vertexAttribPointer(l, n, g.FLOAT, false, 40, off * 4);
     }
-    canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); this.lost = true; });
+    canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); this.lost = true; window.RIPPLE_BOOT?.fail(); });
   }
 
   private compile(vs: string, fs: string) {
@@ -238,7 +245,7 @@ export class PondRenderer {
   }
 
   // ---------- camera ----------
-  fit(w: World, ins: FrameInsets, mode: "play" | "home", snap = false) {
+  fit(w: World, ins: FrameInsets, mode: "play" | "home" | "menu", snap = false) {
     const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
     const key = `${w.lv.id}|${W}|${H}|${ins.top}|${ins.bottom}|${ins.left ?? 0}|${ins.right ?? 0}|${mode}`;
     if (key === this.fitKey && !snap) return;
@@ -257,7 +264,7 @@ export class PondRenderer {
     };
     for (const b of w.lv.balls) include(b.x, b.z, Math.max(0.8, radiusOf(b.t)));
     for (const h of w.holes) include(h.x, h.z, Math.max(0.8, holeRadius(h.t)));
-    if (mode === "play") {
+    if (mode === "play" || mode === "menu") {
       // Geometry, not the simulated water-grid dimensions, controls the playable crop.
       // Water rendering safely samples its clamped field outside the simulation rectangle.
       const framed = framePond(W, H, { x0, x1, z0, z1 }, ins);

@@ -1,4 +1,6 @@
+import { useLayoutEffect, useRef } from "react";
 import { game, type Snap } from "../game";
+import { bootLogoUrl } from "../boot";
 import { ALL_LEVELS } from "../engine/levels";
 import { OBJECTS, type ObjKind } from "../engine/defs";
 import { levelUnlocked, loadoutSlots, unlockedObjects, totalStars } from "../engine/save";
@@ -9,35 +11,84 @@ const Stars = ({ n, total = 3 }: { n: number; total?: number }) => (
   <span className="stars">{Array.from({ length: total }, (_, i) => <span key={i} className={i < n ? "on" : ""}>★</span>)}</span>
 );
 
+/** Home composition uses the same measured safe rectangle as the play HUD. */
+function useHomeFraming() {
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = root.current;
+    const stage = document.getElementById("stage");
+    const brand = el?.querySelector<HTMLElement>("[data-home-brand]");
+    const actions = el?.querySelector<HTMLElement>("[data-home-actions]");
+    if (!el || !stage || !brand || !actions) return;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      const a = stage.getBoundingClientRect(), b = brand.getBoundingClientRect(), c = actions.getBoundingClientRect();
+      if (!a.width || !a.height) return;
+      const rails = getComputedStyle(el).getPropertyValue("--home-rails").trim() === "1";
+      const px = (n: number) => Math.max(0, Math.ceil(n));
+      game.setHomeInsets(rails
+        ? { left: px(b.right - a.left), right: px(a.right - c.left), top: 0, bottom: 0 }
+        : { top: px(b.bottom - a.top), bottom: px(a.bottom - c.top), left: 0, right: 0 });
+    };
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(measure); };
+    const observer = new ResizeObserver(schedule);
+    [stage, brand, actions].forEach((node) => observer.observe(node));
+    window.addEventListener("resize", schedule);
+    window.visualViewport?.addEventListener("resize", schedule);
+    measure();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", schedule);
+      window.visualViewport?.removeEventListener("resize", schedule);
+    };
+  }, []);
+  return root;
+}
+
+function HomeIcon({ kind }: { kind: "levels" | "lab" | "settings" | "guide" }) {
+  return (
+    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {kind === "levels" && <><rect x="3" y="4" width="7" height="7" rx="2" /><rect x="14" y="4" width="7" height="7" rx="2" /><rect x="3" y="15" width="7" height="6" rx="2" /><rect x="14" y="15" width="7" height="6" rx="2" /></>}
+      {kind === "lab" && <><path d="M3 9c2.8-3.5 6.2-3.5 9 0s6.2 3.5 9 0M3 15c2.8-3.5 6.2-3.5 9 0s6.2 3.5 9 0" /></>}
+      {kind === "settings" && <><path d="M4 6h16M4 12h16M4 18h16" /><circle cx="8" cy="6" r="2" fill="#14505b" /><circle cx="15" cy="12" r="2" fill="#14505b" /><circle cx="10" cy="18" r="2" fill="#14505b" /></>}
+      {kind === "guide" && <><path d="M4 5c3.2-1 5.8-.4 8 1.5C14.2 4.6 16.8 4 20 5v14c-3.2-1-5.8-.4-8 1.5C9.8 18.6 7.2 18 4 19zM12 6.5v14" /></>}
+    </svg>
+  );
+}
+
 export function Home({ s }: { s: Snap }) {
+  const root = useHomeFraming();
   const ts = totalStars(s.save);
   const max = ALL_LEVELS.length * 3;
   const started = Object.keys(s.save.levels).length > 0;
+  const nav = [
+    { kind: "levels" as const, title: t("Levels", "Chọn màn"), run: () => game.go("map") },
+    { kind: "lab" as const, title: t("Water lab", "Nghịch nước"), run: () => game.startLab() },
+    { kind: "settings" as const, title: t("Settings", "Cài đặt"), run: () => game.go("settings") },
+    { kind: "guide" as const, title: t("Toy guide", "Cẩm nang"), run: () => game.openGuide() },
+  ];
   return (
-    <div className="home">
-      <div style={{ textAlign: "center" }}>
-        <div className="eyebrow" style={{ marginBottom: 14, textShadow: "0 1px 8px rgba(0,40,50,.6)" }}>{t("Physics toybox · Chapter 01", "Hộp đồ chơi vật lý · Chương 01")}</div>
-        <div className="logo">ripple<span>.</span></div>
-        <div style={{ marginTop: 18, fontSize: 22, fontWeight: 600, textShadow: "0 2px 10px rgba(0,40,50,.7)" }}>{t("Stillwater", "Mặt nước tĩnh")}</div>
-        <div style={{ opacity: .85, fontSize: 14, textShadow: "0 1px 8px rgba(0,40,50,.7)" }}>{t("The water is your only tool.", "Mỗi gợn sóng, một lời giải.")}</div>
-      </div>
-      <div className="stack" style={{ alignItems: "center", width: "100%" }}>
-        <div className="progress-pill glass">
-          <span style={{ color: "#ffd34d" }}>★</span> {ts} / {max}
-          <span style={{ width: 70, height: 5, borderRadius: 9, background: "rgba(0,0,0,.35)", overflow: "hidden" }}>
-            <i style={{ display: "block", height: "100%", width: `${(ts / max) * 100}%`, background: "linear-gradient(90deg,#5ff3d0,#ffe27a)" }} />
+    <div ref={root} className="home">
+      <header className="home-brand" data-home-brand>
+        <div className="home-edition">STILLWATER <span>·</span> 01</div>
+        <img className="home-logo" src={bootLogoUrl} width="800" height="408" alt="RIPPLE" draggable={false} />
+        <div className="home-tagline">{t("Every ripple, a possibility.", "Mỗi gợn sóng, một lời giải.")}</div>
+      </header>
+      <footer className="home-actions" data-home-actions>
+        <button className="btn-primary home-launch" onClick={() => game.continueGame()}>
+          <span className="home-launch-title"><svg width="15" height="18" viewBox="0 0 15 18" aria-hidden="true"><path fill="currentColor" d="M2 1.5 13 9 2 16.5z" /></svg>{started ? t("Continue", "Tiếp tục") : t("Play", "Bắt đầu")}</span>
+          <span className="home-progress" aria-label={`${ts}/${max} ${t("stars", "sao")}`}>
+            <span>★ {ts}/{max}</span><i><b style={{ width: `${Math.min(100, ts / max * 100)}%` }} /></i>
           </span>
-        </div>
-        <button className="btn-primary" style={{ minWidth: 230 }} onClick={() => game.continueGame()}>
-          {started ? t("Continue", "Tiếp tục") : t("Play", "Bắt đầu")} <span style={{ fontSize: 18 }}>›</span>
         </button>
-        <div className="tiles">
-          <button className="tile glass" onClick={() => game.go("map")}><span className="ic">☰</span>{t("Levels", "Chọn màn")}</button>
-          <button className="tile glass" onClick={() => game.startLab()}><span className="ic">≋</span>{t("Water lab", "Nghịch nước")}</button>
-          <button className="tile glass" onClick={() => game.go("settings")}><span className="ic">⚙</span>{t("Settings", "Cài đặt")}</button>
-        </div>
-        <button className="btn-glass" style={{ opacity: .8, fontSize: 13 }} onClick={() => game.openGuide()}>{t("Meet the toys", "Làm quen đồ chơi")} ›</button>
-      </div>
+        <nav className="home-nav glass" aria-label={t("Main menu", "Menu chính")}>
+          {nav.map(({kind, title, run}) => (
+            <button key={kind} className="home-link" onClick={run}><HomeIcon kind={kind} /><span>{title}</span></button>
+          ))}
+        </nav>
+      </footer>
     </div>
   );
 }
