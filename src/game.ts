@@ -96,6 +96,7 @@ class Game {
   endAt = 0;
   prevScreen: Screen = "home";
   guideReturn: Screen = "home";
+  private guideWasPaused = false;
   listeners = new Set<() => void>();
   version = 0;
   snap!: Snap;
@@ -344,7 +345,10 @@ class Game {
     this.refresh();
   }
   openGuide(kind?: ObjKind) {
-    if (this.screen !== "guide") this.guideReturn = this.screen;
+    if (this.screen !== "guide") {
+      this.guideReturn = this.screen;
+      this.guideWasPaused = this.paused;
+    }
     this.guideKind = kind ?? null;
     this.cancelHold();
     this.prevScreen = this.screen;
@@ -355,7 +359,7 @@ class Game {
   }
   closeGuide() {
     this.screen = this.guideReturn;
-    if (this.screen === "play" && !this.lab) this.paused = false;
+    if (this.screen === "play") this.paused = this.lab ? false : this.guideWasPaused;
     audio.play("ui");
     this.refresh();
   }
@@ -367,7 +371,9 @@ class Game {
   }
 
   // ---------- input ----------
-  private ui: FrameUI = { lang: "en", insets: { top: 120, bottom: 230 }, mode: "play" };
+  private hudInsets: FrameUI["insets"] = { top: 70, bottom: 125, left: 0, right: 0 };
+  private ui: FrameUI = { lang: "en", insets: this.hudInsets, mode: "play" };
+  setHudInsets(insets: FrameUI["insets"]) { this.hudInsets = insets; }
   private toWorld(cx: number, cy: number) {
     return this.renderer!.unproject(cx, cy);
   }
@@ -465,7 +471,7 @@ class Game {
       return;
     }
     this.suppressClick = performance.now();
-    const overTray = !!document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-tray]");
+    const overTray = !!document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-tray], [data-hud-control]");
     if (h.valid && !overTray && h.land) {
       const { tvx, tvz } = this.throwVel(h);
       w.drop(h.kind, h.x, h.z, { y: h.y, vx: tvx, vz: tvz, yaw: h.yaw, wy: -h.vx * 0.9 + (Math.random() - 0.5) });
@@ -548,15 +554,14 @@ class Game {
       if (!this.endAt) this.endAt = now + 900;
       else if (now > this.endAt) this.finishLevel(w.result);
     }
-    const home = this.screen !== "play" && this.screen !== "guide";
+    const home = !playing && !(this.screen === "guide" && this.guideReturn === "play");
     const heldToy: HeldToy | null =
       this.hand?.active
         ? { kind: this.hand.kind, x: this.hand.x, z: this.hand.z, y: this.hand.y, yaw: this.hand.yaw, tx: this.hand.sx, tz: this.hand.sz, valid: this.hand.valid, land: this.hand.land, scale: 1 + 0.12 * Math.exp(-this.hand.t * 6) * Math.sin(this.hand.t * 30) }
         : null;
-    const portrait = window.innerHeight > window.innerWidth;
     this.ui = {
       held: heldToy, commandId: this.commanding, commandPoint: this.commandPoint, lang: this.lang,
-      insets: home ? (this.screen === "home" ? { top: 285, bottom: 300 } : (this.screen === "brief" ? { top: 70, bottom: 500 } : { top: 110, bottom: 120 })) : { top: portrait ? 136 : 112, bottom: this.lab ? (portrait ? 320 : 250) : portrait ? 230 : 190 },
+      insets: home ? (this.screen === "home" ? { top: 285, bottom: 300 } : (this.screen === "brief" ? { top: 70, bottom: 500 } : { top: 110, bottom: 120 })) : this.hudInsets,
       mode: home ? "home" : "play",
     };
     r.render(w, dt, this.ui, now / 1000);

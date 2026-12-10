@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { game, type Snap } from "../game";
 import { ALL_LEVELS } from "../engine/levels";
 import { OBJECTS, OBJ_ORDER, TOOL_RULES, type ObjKind } from "../engine/defs";
@@ -45,12 +45,54 @@ function Ring({ frac, urgent }: { frac: number; urgent: boolean }) {
   );
 }
 
+/** Measure real occupied screen space, never a guessed HUD height.
+ * Stable regions avoid moving the camera when a hint, combo or score changes. */
+function useHudFraming(toyCount: number) {
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = root.current;
+    const stage = document.getElementById("stage");
+    const head = el?.querySelector<HTMLElement>("[data-play-header]");
+    const dock = el?.querySelector<HTMLElement>("[data-play-dock]");
+    if (!el || !stage || !head || !dock) return;
+    let pending = 0;
+    const measure = () => {
+      pending = 0;
+      const a = stage.getBoundingClientRect();
+      const h = head.getBoundingClientRect();
+      const d = dock.getBoundingClientRect();
+      if (a.width < 1 || a.height < 1) return;
+      const rails = getComputedStyle(el).getPropertyValue("--hud-rails").trim() === "1";
+      const px = (n: number) => Math.max(0, Math.ceil(n));
+      game.setHudInsets(rails
+        ? { left: px(h.right - a.left), right: px(a.right - d.left),
+            top: px(Math.max(h.top, d.top) - a.top),
+            bottom: px(a.bottom - Math.min(h.bottom, d.bottom)) + (toyCount ? 16 : 0) }
+        : { left: 0, right: 0, top: px(h.bottom - a.top),
+            bottom: px(a.bottom - d.top) + (toyCount ? 16 : 0) });
+    };
+    const schedule = () => { if (!pending) pending = requestAnimationFrame(measure); };
+    const ro = new ResizeObserver(schedule);
+    [stage, head, dock].forEach((node) => ro.observe(node));
+    window.addEventListener("resize", schedule);
+    window.visualViewport?.addEventListener("resize", schedule);
+    measure();
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(pending);
+      window.removeEventListener("resize", schedule);
+      window.visualViewport?.removeEventListener("resize", schedule);
+    };
+  }, [toyCount]);
+  return root;
+}
+
 export function Hud({ s }: { s: Snap }) {
   const lv = ALL_LEVELS[s.levelIndex];
-  const [open, setOpen] = useState(false);
-  const score = useCountUp(s.score, 500);
+  const score = useCountUp(s.score, 420);
   const [bump, setBump] = useState(0);
   const lastScore = useRef(0);
+  const root = useHudFraming(s.selected.length);
   useEffect(() => {
     if (s.score > lastScore.current) setBump((b) => b + 1);
     lastScore.current = s.score;
@@ -60,83 +102,42 @@ export function Hud({ s }: { s: Snap }) {
   const target = lv?.minScore || 1;
   const t = game.tr;
   const doneCount = s.goals.filter((g) => g.done).length;
+  const levelName = lab ? t("Water lab", "Nghịch nước") : `${String(s.levelIndex + 1).padStart(2, "0")} · ${game.lt(lv.name)}`;
   return (
-    <>
-      {s.adrift > 0 && s.phase === "run" && (
-        <>
-          <div className="warn" />
-          <div className="warn-msg">{t("Balls are drifting away!", "Bóng đang trôi đi mất!")} {s.adrift.toFixed(0)}s</div>
-        </>
-      )}
-      <div className="hud-top" style={{ zIndex: 6 }}>
-        <div className="hud-row">
-          <button className="icon-btn glass" aria-label="pause" onClick={() => (lab ? game.go("home") : game.pause())}>
-            {lab ? "‹" : (
-              <svg width="16" height="18" viewBox="0 0 16 18"><rect x="1" y="1" width="5" height="16" rx="2" fill="#fff" /><rect x="10" y="1" width="5" height="16" rx="2" fill="#fff" /></svg>
-            )}
+    <div ref={root} className="play-hud">
+      {s.adrift > 0 && s.phase === "run" && <div className="warn" />}
+      <header className="hud-top" data-play-header>
+        <div className="hud-row glass">
+          <button className="icon-btn hud-back" data-hud-control aria-label={lab ? t("Back", "Quay lại") : t("Pause", "Tạm dừng")} onClick={() => lab ? game.go("home") : game.pause()}>
+            {lab ? "‹" : <svg width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><rect x="1" y="1" width="5" height="16" rx="2" fill="currentColor" /><rect x="10" y="1" width="5" height="16" rx="2" fill="currentColor" /></svg>}
           </button>
-          <div className="score-card glass">
-            <div className="eyebrow" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {lab ? t("Water lab", "Phòng nghịch nước") : `${String(s.levelIndex + 1).padStart(2, "0")} · ${game.lt(lv.name)}`}
-            </div>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+          <div className="score-card">
+            <div className="eyebrow level-name" title={levelName}>{levelName}</div>
+            <div className="score-line">
               <span key={bump} className="score-num bump">{score}</span>
-              {!lab && <small style={{ opacity: .7, fontSize: 12 }}>/ {target} {t("target", "mục tiêu")}</small>}
-              {lab && <small style={{ opacity: .7, fontSize: 12 }}>{t("sandbox", "tự do")}</small>}
+              {!lab && <small className="score-target">/ {target}</small>}
+              {lab && <small className="score-target">{t("sandbox", "tự do")}</small>}
             </div>
-            {!lab && (
-              <div className="bar">
-                <i style={{ width: `${Math.min(100, (s.score / Math.max(target * 1.6, 1)) * 100)}%` }} />
-                <b style={{ left: `${(target / (target * 1.6)) * 100}%` }} />
-              </div>
-            )}
+            <div className={lab ? "bar lab-bar" : "bar"} aria-hidden="true">
+              <i style={{ width: lab ? "100%" : `${Math.min(100, Math.max(0, s.score / target * 100))}%` }} />
+            </div>
           </div>
-          <div className={`timer glass ${urgent ? "urgent" : ""}`}>
+          <div className={`timer ${urgent ? "urgent" : ""}`} aria-label={lab ? t("Unlimited time", "Không giới hạn thời gian") : `${Math.ceil(s.timeLeft)} ${t("seconds", "giây")}`}>
             <Ring frac={lab ? 1 : s.timeFrac} urgent={urgent} />
-            <div>
-              <div className="t">{lab ? "∞" : Math.ceil(s.timeLeft)}</div>
-              <small>{lab ? "LAB" : t("SEC", "GIÂY")}</small>
-            </div>
+            <div><div className="t">{lab ? "∞" : Math.ceil(s.timeLeft)}</div><small>{lab ? "LAB" : t("SEC", "GIÂY")}</small></div>
           </div>
+          {lab ? (
+            <button className="hud-goals hud-reset" data-hud-control onClick={() => game.restart()} aria-label={t("Reset pond", "Làm mới ao")}><span aria-hidden="true">↻</span><small>{t("Reset", "Làm mới")}</small></button>
+          ) : (
+            <button className="hud-goals" data-hud-control onClick={() => game.pause()} aria-label={`${t("Objectives", "Mục tiêu")}: ${doneCount}/${s.goals.length}. ${t("Pause to see details", "Tạm dừng để xem chi tiết")}`}>
+              <span className="hud-stars" aria-hidden="true">{s.goals.map((g, i) => <span key={i} className={g.done ? "on" : ""}>★</span>)}</span>
+              <small>{t("Goals", "Mục tiêu")}</small>
+            </button>
+          )}
         </div>
-        {!lab ? (
-          <div style={{ width: "100%", maxWidth: 560, display: "flex", flexDirection: "column", gap: 8 }}>
-            <div className="goals-strip glass" onClick={() => setOpen((o) => !o)} role="button">
-              {s.goals.map((g, i) => (
-                <div key={i} className={`star-chip ${g.done ? "done" : ""}`} style={{ flex: 1 }}>
-                  <span className="st">★</span>
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{g.conds[0]?.label ?? ""}{g.conds.length > 1 ? ` +${g.conds.length - 1}` : ""}</span>
-                </div>
-              ))}
-              <span style={{ opacity: .6, fontSize: 12, paddingRight: 2 }}>{open ? "▴" : "▾"}</span>
-            </div>
-            {open && (
-              <div className="goal-list glass-strong">
-                {s.goals.map((g, i) => (
-                  <div key={i} className={`goal-row ${g.done ? "done" : ""}`}>
-                    <span className="n">{i + 1}</span>
-                    <span className="c">{g.conds.map((c, j) => <span key={j} className={c.done ? "ok" : ""}>{c.label}</span>)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        ) : (
-          <div style={{ display: "flex", gap: 8 }}>
-            <button className="btn-glass glass" onClick={() => game.openGuide()}>{t("Toy guide", "Cẩm nang đồ chơi")}</button>
-            <button className="btn-glass glass" onClick={() => game.restart()}>↻ {t("Reset pond", "Làm mới ao")}</button>
-          </div>
-        )}
-        {!lab && doneCount > 0 && <span className="nopt" style={{ display: "none" }} />}
-        {(!s.started || s.hint) && !s.holding && !s.armed && !s.commanding && !lab && s.phase === "run" && !s.intro && (
-          <div className="coach glass" key={s.hint}>
-            <span className="dot">?</span>
-            <span>{s.hint}</span>
-          </div>
-        )}
-      </div>
+      </header>
       <Dock s={s} />
-    </>
+    </div>
   );
 }
 
@@ -149,30 +150,32 @@ function Dock({ s }: { s: Snap }) {
     prevCoins.current = s.coins;
   }, [s.coins]);
   const hot = !!(s.holding || s.armed || s.commanding);
-  const showHint = s.holding || s.armed || s.commanding || s.lab || (s.started && s.selected.length > 0);
+  const warning = s.adrift > 0 && s.phase === "run";
+  const hasToys = s.selected.length > 0;
+  const hint = warning
+    ? `${t("Balls drifting away!", "Bóng đang trôi mất!")} ${Math.ceil(s.adrift)}s`
+    : s.hint || (hasToys ? t("Drag a toy onto the pond", "Kéo đồ chơi xuống ao") : t("Tap the water to guide the balls", "Chạm nước để dẫn bóng"));
   return (
-    <div className="dock">
-      {s.combo > 1 && (
-        <div className="combo glass" style={{ bottom: 150 }}>
-          <span className="x">×{s.combo}</span>
-          <span className="meter"><i style={{ width: `${s.comboFrac * 100}%` }} /></span>
-          <small style={{ opacity: .8, fontSize: 11 }}>COMBO</small>
+    <footer className={`dock ${hasToys ? "has-toys" : "no-toys"}`} data-play-dock>
+      <div className="dock-panel glass" data-tray={hasToys ? "" : undefined}>
+        <div className="dock-meta">
+          {hasToys && <div key={flash} className={`purse ${flash ? "flash" : ""}`} aria-label={`${s.coins} ${t("coins", "xu")}`}><span className="coin" aria-hidden="true">◉</span><b>{s.coins}</b></div>}
+          <div className={`hintbar ${hot ? "hot" : ""} ${warning ? "danger" : ""}`} title={hint}>
+            <span className="hint-copy">{hint}</span>
+            <span className={`dock-combo ${s.combo > 1 ? "active" : ""}`} aria-hidden={s.combo <= 1}>
+              ×{s.combo > 1 ? s.combo : 1}<i><b style={{ width: `${s.comboFrac * 100}%` }} /></i>
+            </span>
+          </div>
+          <button className="icon-btn dock-help" data-hud-control onClick={() => game.openGuide()} aria-label={t("Toy guide", "Cẩm nang đồ chơi")}>?</button>
         </div>
-      )}
-      {showHint && <div className={`hintbar glass ${hot ? "hot" : ""}`}>{s.hint || t("Drag a toy onto the pond", "Kéo đồ chơi thả xuống ao")}</div>}
-      <div className="tray glass" data-tray>
-        <div key={flash} className={`purse ${flash ? "flash" : ""}`}>
-          <span className="coin">◉</span>
-          <b>{s.coins}</b>
-        </div>
-        {s.selected.length ? (
-          <div className={`items ${s.selected.length > 5 ? "many" : ""}`}>
+        {hasToys && (
+          <div className={`items ${s.selected.length > 5 ? "many" : ""}`} style={{ "--toy-count": s.selected.length } as CSSProperties}>
             {s.selected.map((k) => {
               const def = OBJECTS[k];
               const poor = s.coins < def.cost;
               const cls = ["item", poor ? "poor" : "", s.armed === k ? "armed" : "", s.holding === k ? "holding" : ""].join(" ");
               return (
-                <button key={k} className={cls} onPointerDown={(e) => { e.preventDefault(); game.beginHold(k, e, e.currentTarget); }} onContextMenu={(e) => e.preventDefault()} aria-label={game.lt(def.name)}>
+                <button key={k} className={cls} onPointerDown={(e) => { e.preventDefault(); game.beginHold(k, e, e.currentTarget); }} onContextMenu={(e) => e.preventDefault()} aria-label={`${game.lt(def.name)} · ${def.cost} ${t("coins", "xu")}`} aria-pressed={s.armed === k} title={game.lt(def.name)}>
                   <img src={toy(k)} alt="" draggable={false} />
                   <span className="nm">{game.lt(def.name)}</span>
                   <span className="cost">{def.cost}</span>
@@ -180,12 +183,9 @@ function Dock({ s }: { s: Snap }) {
               );
             })}
           </div>
-        ) : (
-          <div className="freehint">{t("No toys in this level: the water is your only tool.", "Màn này không có đồ chơi: nước là công cụ duy nhất.")}</div>
         )}
-        <button className="icon-btn glass" style={{ alignSelf: "center", width: 40, height: 40, flex: "none" }} onClick={() => game.openGuide()} aria-label="guide">?</button>
       </div>
-    </div>
+    </footer>
   );
 }
 
@@ -198,6 +198,16 @@ export function PauseCard({ s }: { s: Snap }) {
         <div>
           <div className="eyebrow">{t("Paused", "Tạm dừng")}</div>
           <h2>{game.lt(lv.name)}</h2>
+        </div>
+        <div className="pause-goals">
+          <div className="eyebrow">{t("Level objectives", "Mục tiêu màn chơi")} · {s.goals.filter((g) => g.done).length}/{s.goals.length} ★</div>
+          {s.goals.map((g, i) => (
+            <div key={i} className={`goal-row ${g.done ? "done" : ""}`}>
+              <span className="n">{i + 1}★</span>
+              <span className="c">{g.conds.map((c, j) => <span key={j} className={c.done ? "ok" : ""}>{c.label}</span>)}</span>
+            </div>
+          ))}
+          {s.hint && <p className="pause-hint">{s.hint}</p>}
         </div>
         <button className="btn-primary" onClick={() => game.resume()}>▶ {t("Resume", "Tiếp tục")}</button>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>

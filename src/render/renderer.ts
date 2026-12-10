@@ -2,7 +2,8 @@
 import { inflateSync } from "fflate";
 import { World, GRAV, PHYS, predictLanding, type Body, type Ev } from "../engine/world";
 import { GRID, HX, HZ } from "../engine/water";
-import { COLORS, OBJECTS, TOOL_RULES, type ObjKind } from "../engine/defs";
+import { COLORS, OBJECTS, TOOL_RULES, radiusOf, holeRadius, type ObjKind } from "../engine/defs";
+import { framePond, type FrameInsets } from "./framing";
 import modelsRaw from "../assets/models.json?raw";
 import bedURL from "../assets/stillwater.webp";
 import { vertWater, fragWater, vertMesh, fragMesh, vertPart, fragPart } from "./shaders";
@@ -68,7 +69,7 @@ export interface FrameUI {
   commandPoint?: { x: number; z: number } | null;
   hoverTool?: number | null;
   lang: "vi" | "en";
-  insets: { top: number; bottom: number };
+  insets: FrameInsets;
   mode: "play" | "home";
 }
 
@@ -237,9 +238,9 @@ export class PondRenderer {
   }
 
   // ---------- camera ----------
-  fit(w: World, ins: { top: number; bottom: number }, mode: "play" | "home", snap = false) {
+  fit(w: World, ins: FrameInsets, mode: "play" | "home", snap = false) {
     const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
-    const key = `${w.lv.id}|${W}|${H}|${ins.top}|${ins.bottom}|${mode}`;
+    const key = `${w.lv.id}|${W}|${H}|${ins.top}|${ins.bottom}|${ins.left ?? 0}|${ins.right ?? 0}|${mode}`;
     if (key === this.fitKey && !snap) return;
     const first = this.fitKey === "";
     this.fitKey = key;
@@ -250,10 +251,22 @@ export class PondRenderer {
       const b = z.t === "c" ? z.a : z.b;
       z0 = Math.min(z0, z.z - b); z1 = Math.max(z1, z.z + b);
     }
-    for (const b of [...w.lv.balls, ...w.holes]) {
-      const r = (b as any).R || 0.8;
-      x0 = Math.min(x0, b.x - r); x1 = Math.max(x1, b.x + r);
-      z0 = Math.min(z0, b.z - r); z1 = Math.max(z1, b.z + r);
+    const include = (x: number, z: number, r: number) => {
+      x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r);
+      z0 = Math.min(z0, z - r); z1 = Math.max(z1, z + r);
+    };
+    for (const b of w.lv.balls) include(b.x, b.z, Math.max(0.8, radiusOf(b.t)));
+    for (const h of w.holes) include(h.x, h.z, Math.max(0.8, holeRadius(h.t)));
+    if (mode === "play") {
+      // Geometry, not the simulated water-grid dimensions, controls the playable crop.
+      // Water rendering safely samples its clamped field outside the simulation rectangle.
+      const framed = framePond(W, H, { x0, x1, z0, z1 }, ins);
+      this.target = { c: framed.center, h: framed.half };
+      // Snap only on an actual viewport/layout change: pointer mapping and the visible
+      // playfield agree immediately, without breathing when HUD content updates.
+      this.center = framed.center.slice();
+      this.half = framed.half.slice();
+      return;
     }
     const top = ins.top, bot = ins.bottom;
     const usable = Math.max(H * 0.45, H - top - bot);
