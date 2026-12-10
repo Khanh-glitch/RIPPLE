@@ -17,3 +17,7 @@ node scripts/export-runtime-assets.cjs dist/index.html ../runtime-assets
 ```
 
 Copy the resulting `toys.json` and `stillwater.webp` into `src/assets/` on `main`, then rebuild there. Tests and reports belong on this branch; keep only shipped runtime code, assets, build/serve essentials and required notices on `main`.
+
+## Checking the current runtime
+
+`runtime-review/` contains the cleanup verification and portable bundle comparisons for the new `main` layout. See its README to compare the archived baseline against a build from `main`, without adding tools or reports to `main`.

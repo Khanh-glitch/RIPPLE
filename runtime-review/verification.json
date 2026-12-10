@@ -1,0 +1,179 @@
+{
+  "baseline": "f67abfef32fcd4e307f0abce5997b045d2cf373b",
+  "runtimeCommit": "0a2ae6d3a929bf146604dc391d5fb95b5427e550",
+  "runtimeTree": "d2f8b27fffb8da2da3c40a85e1dab8e3ab14869e",
+  "distributionSha256": "f25365be7f105cbabf95088b79f6d888d2ac67bda06bb8140c8a159da6eda187",
+  "structure": {
+    "previousFiles": 142,
+    "runtimeFiles": 45,
+    "previousPackages": 177,
+    "runtimePackages": 5,
+    "files": [
+      ".gitattributes",
+      ".gitignore",
+      "README.md",
+      "THIRD_PARTY_NOTICES.md",
+      "dist/index.html",
+      "index.html",
+      "licenses/Clearwater-MIT.txt",
+      "licenses/Fredoka-OFL.txt",
+      "licenses/Three-MIT.txt",
+      "licenses/WaterThreeJS-MIT.txt",
+      "licenses/WebGL-Water-MIT.txt",
+      "licenses/fflate-MIT.txt",
+      "package-lock.json",
+      "package.json",
+      "src/assets/stillwater.webp",
+      "src/assets/toys.json",
+      "src/audio/asmr-bank.ts",
+      "src/audio/audio.ts",
+      "src/client/app.js",
+      "src/client/guide.js",
+      "src/client/input.js",
+      "src/client/styles/base.css",
+      "src/client/styles/portrait.css",
+      "src/game/defs.ts",
+      "src/game/levels.ts",
+      "src/game/save.ts",
+      "src/game/tool-trials.ts",
+      "src/game/water.ts",
+      "src/game/world.ts",
+      "src/render/bomb-motion.js",
+      "src/render/buoys.js",
+      "src/render/camera.js",
+      "src/render/canvas.js",
+      "src/render/creature-motion.js",
+      "src/render/duck-motion.js",
+      "src/render/renderer.js",
+      "src/render/shaders.js",
+      "src/render/tool-effects.js",
+      "src/render/tool-signals.js",
+      "src/render/toy-view.js",
+      "src/render/water-motion.js",
+      "src/render/webgl.js",
+      "tools/build.cjs",
+      "tools/serve.cjs",
+      "tsconfig.json"
+    ]
+  },
+  "renderParity": [
+    {
+      "renderer": "webgl2",
+      "physicsIdentical": true,
+      "spriteFramesIdentical": 117,
+      "resolutionIdentical": true,
+      "screenshots": [
+        {
+          "frame": 0,
+          "maxChannelDifference": 0,
+          "meanChannelDifference": 0,
+          "changedPixels": 0,
+          "pixelsOverOne": 0,
+          "totalPixels": 329160
+        },
+        {
+          "frame": 12,
+          "maxChannelDifference": 0,
+          "meanChannelDifference": 0,
+          "changedPixels": 0,
+          "pixelsOverOne": 0,
+          "totalPixels": 329160
+        },
+        {
+          "frame": 24,
+          "maxChannelDifference": 0,
+          "meanChannelDifference": 0,
+          "changedPixels": 0,
+          "pixelsOverOne": 0,
+          "totalPixels": 329160
+        }
+      ]
+    },
+    {
+      "renderer": "canvas2d",
+      "physicsIdentical": true,
+      "spriteFramesIdentical": 117,
+      "resolutionIdentical": true,
+      "screenshots": [
+        {
+          "frame": 0,
+          "maxChannelDifference": 0,
+          "meanChannelDifference": 0,
+          "changedPixels": 0,
+          "pixelsOverOne": 0,
+          "totalPixels": 213440
+        },
+        {
+          "frame": 12,
+          "maxChannelDifference": 0,
+          "meanChannelDifference": 0,
+          "changedPixels": 0,
+          "pixelsOverOne": 0,
+          "totalPixels": 213440
+        },
+        {
+          "frame": 24,
+          "maxChannelDifference": 0,
+          "meanChannelDifference": 0,
+          "changedPixels": 0,
+          "pixelsOverOne": 0,
+          "totalPixels": 213440
+        }
+      ]
+    }
+  ],
+  "physicsParity": {
+    "passed": true,
+    "steps": 240,
+    "checkpoints": 25,
+    "waterArrays": [
+      "h",
+      "v",
+      "gx",
+      "gz",
+      "foam",
+      "mask"
+    ],
+    "comparison": "bit identical",
+    "bodiesFieldsEventsAndScoresIdentical": true
+  },
+  "assetParity": {
+    "passed": true,
+    "meshSpriteAndAtlasDataIdentical": true,
+    "audioClips": 31,
+    "audioDataIdentical": true,
+    "waterArtAndThumbnailsIdentical": true
+  },
+  "server": {
+    "dev": {
+      "served": true,
+      "head": true,
+      "sourceFilesNotServed": true,
+      "watch": true
+    },
+    "previewWithoutNodeModulesOrBuildTools": {
+      "served": true,
+      "head": true,
+      "sourceFilesNotServed": true,
+      "watch": false
+    }
+  },
+  "checksPassed": [
+    "Clean npm ci (5 packages)",
+    "TypeScript typecheck",
+    "Deterministic standalone build",
+    "WebGL2 and Canvas2D render-pixel parity at three checkpoints",
+    "117 sprite frame hashes, seven native toy packs, water art and thumbnails unchanged",
+    "All 31 recorded audio clips unchanged",
+    "240 simulation steps: water arrays, objects, fields, events, score and coins bit identical",
+    "Playable guide on mouse and touch: capture, merge, duck bounce, retry/skip/save/resume",
+    "Tray dragging on desktop WebGL2 and touch Canvas2D: aim tracking, drop/cancel/pause, seven previews, no errors or network",
+    "Fish/frog articulation and pause on both renderers",
+    "Bomb warning, splash, real pushed balls, sequential chain and pause on both renderers",
+    "Development rebuild/watch and dependency-free static preview server"
+  ],
+  "notes": [
+    "Runtime canvas captures are synchronous quality checks and are not device FPS measurements.",
+    "The procedural model/audio toolchain, tests, reports, original client and showcase material remain on archive/development."
+  ]
+}

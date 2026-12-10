@@ -1,0 +1,7 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+if(!process.argv[2]||!process.argv[3])throw Error('Usage: node verify-assets.cjs before.html after.html [report.json]');
+function load(file){const html=fs.readFileSync(file,'utf8'),script=html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>')).replace("__require('player');",'globalThis.modules=__require;'),context=vm.createContext({window:{}});vm.runInContext(script,context);return context}
+const old=load(process.argv[2]),now=load(process.argv[3]),hash=value=>crypto.createHash('sha256').update(value).digest('hex');
+for(const name of ['toy-pack','asmr-bank'])assert.equal(hash(JSON.stringify(now.modules(name))),hash(JSON.stringify(old.modules(name))),name+' assets changed');
+assert.deepEqual(Object.keys(now.window.RIPPLE_ASSETS).sort(),Object.keys(old.window.RIPPLE_ASSETS).sort());for(const key of Object.keys(old.window.RIPPLE_ASSETS))assert.equal(hash(now.window.RIPPLE_ASSETS[key]),hash(old.window.RIPPLE_ASSETS[key]),key+' artwork changed');
+const report={passed:true,meshSpriteAndAtlasDataIdentical:true,audioClips:Object.keys(now.modules('asmr-bank').ASMR_BANK).length,audioDataIdentical:true,waterArtAndThumbnailsIdentical:true};if(process.argv[4])fs.writeFileSync(process.argv[4],JSON.stringify(report,null,2));console.log('PASS',JSON.stringify(report));
