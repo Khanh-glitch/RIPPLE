@@ -129,6 +129,10 @@ function audioInit() {
   audio.setVolumes(save.settings.sfx, save.settings.music);
   if (save.settings.sfx > 0 || save.settings.music > 0) audio.init();
 }
+// Touch release is the audio activation gesture on iOS, including tray drags.
+for (const event of ["touchend", "pointerup", "keydown"])
+  document.addEventListener(event, audioInit, { capture: true, passive: true });
+window.addEventListener("pageshow", () => audio.resume());
 function setWorld(v) {
   w = v;
   endAt = 0;
@@ -786,6 +790,7 @@ ui.addEventListener("input", (e) => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && screen === "play" && !paused && !resultShown) pause();
+  if (!document.hidden) audio.resume();
 });
 function frame(now) {
   if (document.hidden) {

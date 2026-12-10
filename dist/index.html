@@ -3746,13 +3746,22 @@ class AudioEngine {
     water;
     init() {
         if (this.ctx) {
-            if (this.ctx.state === "suspended")
-                void this.ctx.resume().catch(() => { });
+            this.resume();
             return;
         }
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC)
             return;
+        // Safari otherwise treats Web Audio as ambient audio on the silent switch.
+        // Feature detection keeps this optional on browsers without AudioSession.
+        try {
+            const session = navigator.audioSession;
+            if (session)
+                session.type = "playback";
+        }
+        catch {
+            // AudioContext still works when session configuration is unavailable.
+        }
         const c = (this.ctx = new AC());
         this.master = c.createGain();
         this.master.gain.value = 0.9;
@@ -3772,8 +3781,25 @@ class AudioEngine {
         this.music.connect(this.master);
         this.ambient = true;
         this.nextNote = c.currentTime + 1;
+        // Do this synchronously in the input handler, before decoding any samples.
+        this.resume();
         window.setInterval(() => this.musicTick(), 400);
         this.ready = this.loadSamples(c);
+    }
+    resume() {
+        const c = this.ctx;
+        if (!c || (this.sfxVol <= 0 && this.musicVol <= 0))
+            return;
+        if (c.state === "running" || c.state === "closed")
+            return;
+        // iOS also reports "interrupted" after switching apps or locking the phone.
+        // Retry from each gesture: a previous non-gesture resume may stay pending.
+        void c.resume().catch(() => { });
+        const prime = c.createBufferSource();
+        prime.buffer = c.createBuffer(1, 1, c.sampleRate);
+        prime.connect(c.destination);
+        prime.onended = () => prime.disconnect();
+        prime.start();
     }
     setVolumes(s, m) {
         this.sfxVol = s;
@@ -5126,6 +5152,10 @@ function audioInit() {
   audio.setVolumes(save.settings.sfx, save.settings.music);
   if (save.settings.sfx > 0 || save.settings.music > 0) audio.init();
 }
+// Touch release is the audio activation gesture on iOS, including tray drags.
+for (const event of ["touchend", "pointerup", "keydown"])
+  document.addEventListener(event, audioInit, { capture: true, passive: true });
+window.addEventListener("pageshow", () => audio.resume());
 function setWorld(v) {
   w = v;
   endAt = 0;
@@ -5783,6 +5813,7 @@ ui.addEventListener("input", (e) => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && screen === "play" && !paused && !resultShown) pause();
+  if (!document.hidden) audio.resume();
 });
 function frame(now) {
   if (document.hidden) {
