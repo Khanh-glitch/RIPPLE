@@ -1,0 +1,96 @@
+[
+  {
+    "name": "desktop",
+    "width": 1120,
+    "overflow": false,
+    "images": [
+      {
+        "alt": "RIPPLE / Stillwater Logo chữ của RIPPLE trên nền ả",
+        "loaded": true,
+        "current": "cover-wide.webp"
+      },
+      {
+        "alt": "Chơi RIPPLE ngay trên trình duyệt",
+        "loaded": true,
+        "current": "play.svg"
+      },
+      {
+        "alt": "Một gợn sóng nhỏ Một bàn chơi đổi khác Chạm để đẩy",
+        "loaded": true,
+        "current": "lede-wide.webp"
+      },
+      {
+        "alt": "Gameplay thật: những lần chạm tạo sóng, hai bóng v",
+        "loaded": true,
+        "current": "gameplay.webp"
+      },
+      {
+        "alt": "Hai cảnh trong game: Stillwater với các lỗ màu và ",
+        "loaded": true,
+        "current": "worlds.webp"
+      },
+      {
+        "alt": "Bảy mô hình đồ chơi thật của RIPPLE: đá cuội, vịt ",
+        "loaded": true,
+        "current": "toys.webp"
+      },
+      {
+        "alt": "Sơ đồ runtime: chuột và chạm đưa lệnh vào World 60",
+        "loaded": true,
+        "current": "runtime.svg"
+      },
+      {
+        "alt": "Biểu tượng R gợn sóng của RIPPLE",
+        "loaded": true,
+        "current": "ripple-mark-128.png"
+      }
+    ]
+  },
+  {
+    "name": "mobile",
+    "width": 390,
+    "overflow": false,
+    "images": [
+      {
+        "alt": "RIPPLE / Stillwater Logo chữ của RIPPLE trên nền ả",
+        "loaded": true,
+        "current": "cover-compact.webp"
+      },
+      {
+        "alt": "Chơi RIPPLE ngay trên trình duyệt",
+        "loaded": true,
+        "current": "play.svg"
+      },
+      {
+        "alt": "Một gợn sóng nhỏ Một bàn chơi đổi khác Chạm để đẩy",
+        "loaded": true,
+        "current": "lede-compact.webp"
+      },
+      {
+        "alt": "Gameplay thật: những lần chạm tạo sóng, hai bóng v",
+        "loaded": true,
+        "current": "gameplay.webp"
+      },
+      {
+        "alt": "Hai cảnh trong game: Stillwater với các lỗ màu và ",
+        "loaded": true,
+        "current": "worlds.webp"
+      },
+      {
+        "alt": "Bảy mô hình đồ chơi thật của RIPPLE: đá cuội, vịt ",
+        "loaded": true,
+        "current": "toys.webp"
+      },
+      {
+        "alt": "Sơ đồ runtime: chuột và chạm đưa lệnh vào World 60",
+        "loaded": true,
+        "current": "runtime.svg"
+      },
+      {
+        "alt": "Biểu tượng R gợn sóng của RIPPLE",
+        "loaded": true,
+        "current": "ripple-mark-128.png"
+      }
+    ]
+  }
+]

@@ -1,0 +1,43 @@
+{
+  "sourceCommit": "0a2ae6d3a929bf146604dc391d5fb95b5427e550",
+  "state": {
+    "stats": {
+      "used": {},
+      "assists": {},
+      "captured": 1,
+      "lost": 0,
+      "wrong": 0,
+      "merges": 1,
+      "swaps": 0,
+      "maxTier": 2,
+      "maxCombo": 1,
+      "spent": 0,
+      "earned": 2
+    },
+    "actions": [
+      {
+        "tick": 24,
+        "x": -2,
+        "z": 0
+      },
+      {
+        "tick": 48,
+        "x": -1.6476619928873366,
+        "z": 0.0005692911773990061
+      },
+      {
+        "tick": 72,
+        "x": -0.23479693666659873,
+        "z": 0.0009698206870279415
+      },
+      {
+        "tick": 96,
+        "x": 0.783623769301812,
+        "z": -0.006254190891410927
+      }
+    ],
+    "renderer": "webgl2"
+  },
+  "errors": [],
+  "notes": "Actual native rendering and water physics. Motion uses the second guide lesson with real taps. UI is hidden for the landscape crop. Lab still is a staged arrangement; cover uses an enlarged native duck model."
+}
