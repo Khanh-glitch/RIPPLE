@@ -1,0 +1,8 @@
+{
+  "audioCommit": "245966c7795dfd8c4535bade343a91fe157409d3",
+  "deploymentCommit": "6ba74fd3fb0201c07fd054707982e36557a326dd",
+  "previousFailure": "Vercel project settings called removed npm run build:offline",
+  "fix": "vercel.json overrides buildCommand with npm run build and outputDirectory with dist",
+  "status": "Vercel success; production bundle contains fix; real decoded audio output measured in Chromium touch emulation",
+  "physicalIPhoneTested": false
+}
