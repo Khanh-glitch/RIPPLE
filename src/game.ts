@@ -97,6 +97,7 @@ class Game {
   prevScreen: Screen = "home";
   guideReturn: Screen = "home";
   private guideWasPaused = false;
+  private bootFinishing = false;
   listeners = new Set<() => void>();
   version = 0;
   snap!: Snap;
@@ -204,6 +205,7 @@ class Game {
   attach(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     if (this.renderer) return;
     this.canvas = canvas;
+    window.RIPPLE_BOOT?.step(2, this.tr("Preparing the pond", "Đang chuẩn bị mặt hồ"));
     this.renderer = new PondRenderer(canvas, overlay);
     this.renderer.quality = this.save.settings.quality;
     this.renderer.setWorld(this.world);
@@ -211,6 +213,12 @@ class Game {
     window.addEventListener("pointermove", this.onMove);
     window.addEventListener("pointerup", this.onUp);
     window.addEventListener("pointercancel", this.onCancel);
+    // Backport the original iOS audio activation on release (including tray drags).
+    const activateAudio = () => this.audioInit();
+    for (const event of ["touchend", "pointerup", "keydown"])
+      document.addEventListener(event, activateAudio, { capture: true, passive: true });
+    window.addEventListener("pageshow", () => audio.resume());
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) audio.resume(); });
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         if (this.hand?.active) this.cancelHold();
@@ -240,8 +248,9 @@ class Game {
     this.refresh();
   }
   audioInit() {
-    audio.init();
-    audio.setVolumes(this.save.settings.sfx, this.save.settings.music);
+    const { sfx, music } = this.save.settings;
+    audio.setVolumes(sfx, music);
+    if (sfx > 0 || music > 0) audio.init();
   }
 
   private setWorld(w: World, home = false) {
@@ -372,13 +381,23 @@ class Game {
 
   // ---------- input ----------
   private hudInsets: FrameUI["insets"] = { top: 70, bottom: 125, left: 0, right: 0 };
+  private homeInsets: FrameUI["insets"] = { top: 115, bottom: 132, left: 0, right: 0 };
+  setHomeInsets(insets: FrameUI["insets"]) { this.homeInsets = insets; }
   private ui: FrameUI = { lang: "en", insets: this.hudInsets, mode: "play" };
   setHudInsets(insets: FrameUI["insets"]) { this.hudInsets = insets; }
   private toWorld(cx: number, cy: number) {
     return this.renderer!.unproject(cx, cy);
   }
   onCanvasDown = (e: PointerEvent) => {
-    if (!e.isPrimary || this.screen !== "play" || this.paused || !this.renderer) return;
+    if (!e.isPrimary || !this.renderer) return;
+    // A living home pond: taps make real waves, but never affect campaign progress.
+    if (this.screen === "home") {
+      this.audioInit();
+      const p = this.toWorld(e.clientX, e.clientY);
+      this.world.tap(p.x, p.z);
+      return;
+    }
+    if (this.screen !== "play" || this.paused) return;
     this.audioInit();
     const w = this.world;
     const p = this.toWorld(e.clientX, e.clientY);
@@ -561,10 +580,16 @@ class Game {
         : null;
     this.ui = {
       held: heldToy, commandId: this.commanding, commandPoint: this.commandPoint, lang: this.lang,
-      insets: home ? (this.screen === "home" ? { top: 285, bottom: 300 } : (this.screen === "brief" ? { top: 70, bottom: 500 } : { top: 110, bottom: 120 })) : this.hudInsets,
-      mode: home ? "home" : "play",
+      insets: home ? (this.screen === "home" ? this.homeInsets : (this.screen === "brief" ? { top: 70, bottom: 500 } : { top: 110, bottom: 120 })) : this.hudInsets,
+      mode: this.screen === "home" ? "menu" : home ? "home" : "play",
     };
     r.render(w, dt, this.ui, now / 1000);
+    // Only reveal the game once the actual water texture and first real frame exist.
+    if (!this.bootFinishing && window.RIPPLE_BOOT && r.bedReady && !r.lost && r.w > 1 && r.h > 1) {
+      this.bootFinishing = true;
+      window.RIPPLE_BOOT.step(4, this.tr("Ready to ripple", "Mặt hồ đã sẵn sàng"));
+      requestAnimationFrame(() => window.RIPPLE_BOOT?.finish());
+    }
     if (now - this.lastSnap > 70 || (this.hand?.active && now - this.lastSnap > 40)) {
       this.lastSnap = now;
       this.refresh();

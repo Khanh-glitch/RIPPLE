@@ -12,6 +12,7 @@ export default function App() {
     try {
       game.attach(cv.current!, ov.current!);
     } catch (e) {
+      window.RIPPLE_BOOT?.fail();
       setErr(String((e as Error).message || e));
     }
   }, []);
