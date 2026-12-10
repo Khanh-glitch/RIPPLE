@@ -1,0 +1,26 @@
+[
+  {
+    "name": "phone",
+    "coverObserved": true,
+    "coverReleased": true,
+    "interactive": true,
+    "renderer": "webgl2",
+    "waterReady": true,
+    "audioNotStarted": true,
+    "enteredLab": true,
+    "decodedAudioClips": 31,
+    "errors": []
+  },
+  {
+    "name": "desktop",
+    "coverObserved": true,
+    "coverReleased": true,
+    "interactive": true,
+    "renderer": "webgl2",
+    "waterReady": true,
+    "audioNotStarted": true,
+    "enteredLab": true,
+    "decodedAudioClips": 31,
+    "errors": []
+  }
+]

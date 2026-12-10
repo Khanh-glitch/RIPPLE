@@ -1,0 +1,73 @@
+[
+  {
+    "name": "desktop",
+    "overflow": false,
+    "logoFits": true,
+    "animations": 1,
+    "renderer": "webgl2",
+    "waterReady": true,
+    "audioNotStarted": true,
+    "steps": [
+      "0",
+      "1",
+      "3",
+      "4"
+    ],
+    "enteredGame": true,
+    "errors": []
+  },
+  {
+    "name": "phone",
+    "overflow": false,
+    "logoFits": true,
+    "animations": 1,
+    "renderer": "canvas2d",
+    "waterReady": true,
+    "audioNotStarted": true,
+    "steps": [
+      "0",
+      "1",
+      "3",
+      "4"
+    ],
+    "enteredGame": true,
+    "errors": []
+  },
+  {
+    "name": "landscape",
+    "overflow": false,
+    "logoFits": true,
+    "animations": 1,
+    "renderer": "webgl2",
+    "waterReady": true,
+    "audioNotStarted": true,
+    "steps": [
+      "0",
+      "1",
+      "3",
+      "4"
+    ],
+    "enteredGame": true,
+    "errors": []
+  },
+  {
+    "name": "reduced",
+    "overflow": false,
+    "logoFits": true,
+    "animations": 0,
+    "renderer": "canvas2d",
+    "waterReady": true,
+    "audioNotStarted": true,
+    "steps": [
+      "0",
+      "1",
+      "3",
+      "4"
+    ],
+    "enteredGame": true,
+    "errors": []
+  },
+  {
+    "fatalSetupShowsRetry": true
+  }
+]
