@@ -1,36 +1,25 @@
 {
-  "name": "react-vite-tailwind",
+  "name": "ripple",
+  "version": "1.0.0",
   "private": true,
-  "version": "0.0.0",
   "type": "module",
+  "description": "RIPPLE: Stillwater — standalone water puzzle game",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "dev": "npm run build:offline && vite preview",
-    "build": "npm run build:offline",
-    "preview": "vite preview",
-    "build:offline": "node scripts/build-offline.cjs",
-    "test:revision2": "node scripts/verify-revision2.cjs"
+    "dev": "node tools/serve.cjs --build --watch --port 5173",
+    "build": "node tools/build.cjs",
+    "preview": "node tools/serve.cjs --port 4173",
+    "start": "node tools/serve.cjs",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@fontsource-variable/fredoka": "^5.3.1",
-    "clsx": "2.1.1",
-    "fflate": "0.8.2",
-    "react": "19.2.6",
-    "react-dom": "19.2.6",
-    "tailwind-merge": "3.4.0",
-    "three": "^0.187.0"
+    "@fontsource-variable/fredoka": "5.3.1",
+    "fflate": "0.8.4"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "4.1.17",
     "@types/node": "22.19.17",
-    "@types/react": "19.2.7",
-    "@types/react-dom": "19.2.3",
-    "@types/three": "^0.187.0",
-    "@vitejs/plugin-react": "5.1.1",
-    "playwright": "^1.65.2",
-    "tailwindcss": "4.1.17",
-    "tsx": "^4.23.15",
-    "typescript": "5.9.3",
-    "vite": "7.3.7",
-    "vite-plugin-singlefile": "2.3.0"
+    "typescript": "5.9.3"
   }
 }

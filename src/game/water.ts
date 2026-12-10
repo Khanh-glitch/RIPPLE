@@ -29,12 +29,23 @@ export class Water {
   constructor(src?: Water) {
     const n = this.nx * this.nz;
     if (src) {
-      this.h = src.h.slice(); this.v = src.v.slice(); this.gx = src.gx.slice(); this.gz = src.gz.slice();
-      this.foam = src.foam.slice(); this.mask = src.mask.slice(); this.damp = src.damp; this.maskDirty = src.maskDirty; this.revision = src.revision;
+      this.h = src.h.slice();
+      this.v = src.v.slice();
+      this.gx = src.gx.slice();
+      this.gz = src.gz.slice();
+      this.foam = src.foam.slice();
+      this.mask = src.mask.slice();
+      this.damp = src.damp;
+      this.maskDirty = src.maskDirty;
+      this.revision = src.revision;
       return;
     }
-    this.h = new Float32Array(n); this.v = new Float32Array(n); this.gx = new Float32Array(n);
-    this.gz = new Float32Array(n); this.foam = new Float32Array(n); this.mask = new Float32Array(n);
+    this.h = new Float32Array(n);
+    this.v = new Float32Array(n);
+    this.gx = new Float32Array(n);
+    this.gz = new Float32Array(n);
+    this.foam = new Float32Array(n);
+    this.mask = new Float32Array(n);
     this.damp = new Float32Array(n);
     for (let j = 0; j < this.nz; j++)
       for (let i = 0; i < this.nx; i++) {
@@ -44,7 +55,9 @@ export class Water {
       }
   }
 
-  clone() { return new Water(this); }
+  clone() {
+    return new Water(this);
+  }
 
   step() {
     this.revision++;
@@ -89,28 +102,44 @@ export class Water {
   bump(x: number, z: number, amp: number, sig: number) {
     this.revision++;
     const { nx, nz, dx } = this;
-    const fx = (x - OX) / dx, fz = (z - OZ) / dx;
+    const fx = (x - OX) / dx,
+      fz = (z - OZ) / dx;
     const rad = Math.ceil((sig * 3) / dx);
-    const i0 = Math.max(1, Math.floor(fx) - rad), i1 = Math.min(nx - 2, Math.ceil(fx) + rad);
-    const j0 = Math.max(1, Math.floor(fz) - rad), j1 = Math.min(nz - 2, Math.ceil(fz) + rad);
+    const i0 = Math.max(1, Math.floor(fx) - rad),
+      i1 = Math.min(nx - 2, Math.ceil(fx) + rad);
+    const j0 = Math.max(1, Math.floor(fz) - rad),
+      j1 = Math.min(nz - 2, Math.ceil(fz) + rad);
     const s2 = 1 / (sig * sig);
     for (let j = j0; j <= j1; j++)
       for (let i = i0; i <= i1; i++) {
-        const ddx = (i - fx) * dx, ddz = (j - fz) * dx;
+        const ddx = (i - fx) * dx,
+          ddz = (j - fz) * dx;
         this.h[j * nx + i] += amp * Math.exp(-(ddx * ddx + ddz * ddz) * s2);
       }
   }
 
   clearMask() {
-    if (this.maskDirty) { this.mask.fill(0); this.maskDirty = false; }
+    if (this.maskDirty) {
+      this.mask.fill(0);
+      this.maskDirty = false;
+    }
   }
   /** Wave-absorbing patch (sponge). */
   absorb(x: number, z: number, rad: number, amt: number) {
     const { nx, nz, dx } = this;
-    const fx = (x - OX) / dx, fz = (z - OZ) / dx;
+    const fx = (x - OX) / dx,
+      fz = (z - OZ) / dx;
     const r = Math.ceil(rad / dx);
-    for (let j = Math.max(1, Math.floor(fz) - r); j <= Math.min(nz - 2, Math.ceil(fz) + r); j++)
-      for (let i = Math.max(1, Math.floor(fx) - r); i <= Math.min(nx - 2, Math.ceil(fx) + r); i++) {
+    for (
+      let j = Math.max(1, Math.floor(fz) - r);
+      j <= Math.min(nz - 2, Math.ceil(fz) + r);
+      j++
+    )
+      for (
+        let i = Math.max(1, Math.floor(fx) - r);
+        i <= Math.min(nx - 2, Math.ceil(fx) + r);
+        i++
+      ) {
         const d = Math.hypot((i - fx) * dx, (j - fz) * dx) / rad;
         if (d < 1) {
           const m = amt * (1 - d * d);
@@ -123,10 +152,20 @@ export class Water {
 
   sample(arr: Float32Array, x: number, z: number) {
     const { nx, nz, dx } = this;
-    let fx = (x - OX) / dx, fz = (z - OZ) / dx;
-    if (fx < 0) fx = 0; else if (fx > nx - 1.001) fx = nx - 1.001;
-    if (fz < 0) fz = 0; else if (fz > nz - 1.001) fz = nz - 1.001;
-    const i = fx | 0, j = fz | 0, a = fx - i, b = fz - j, k = j * nx + i;
-    return (arr[k] * (1 - a) + arr[k + 1] * a) * (1 - b) + (arr[k + nx] * (1 - a) + arr[k + nx + 1] * a) * b;
+    let fx = (x - OX) / dx,
+      fz = (z - OZ) / dx;
+    if (fx < 0) fx = 0;
+    else if (fx > nx - 1.001) fx = nx - 1.001;
+    if (fz < 0) fz = 0;
+    else if (fz > nz - 1.001) fz = nz - 1.001;
+    const i = fx | 0,
+      j = fz | 0,
+      a = fx - i,
+      b = fz - j,
+      k = j * nx + i;
+    return (
+      (arr[k] * (1 - a) + arr[k + 1] * a) * (1 - b) +
+      (arr[k + nx] * (1 - a) + arr[k + nx + 1] * a) * b
+    );
   }
 }

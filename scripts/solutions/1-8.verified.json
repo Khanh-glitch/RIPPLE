@@ -1,1 +1,0 @@
-{"id":"1-8","score":40,"stats":{"used":{"frog":1},"assists":{"frog":1},"captured":2,"lost":0,"wrong":0,"merges":1,"swaps":0,"maxTier":2,"maxCombo":2,"spent":4,"earned":3},"coins":5,"stars":[true,true,true],"timeLeft":50.76666666666668,"endTick":254,"actions":[{"tick":0,"k":"frog","x":-1.8,"z":1.7},{"tick":0,"k":"tap","x":-2.5,"z":1.7},{"tick":30,"k":"tap","x":-1.5,"z":-1.9}]}

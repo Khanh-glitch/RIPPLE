@@ -1,6 +1,5 @@
 node_modules/
-.vite/
-coverage/
+dist/*.tmp
 *.local
 .env
 .env.*
