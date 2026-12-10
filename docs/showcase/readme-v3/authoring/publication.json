@@ -1,0 +1,17 @@
+{
+  "main": "d37d74ed9576309ca32c71b9cbd64e274cdc78b0",
+  "media": "d38da03be486ff5e9ebd849b60dbba40d492d3cc",
+  "runtimeSha256": "f25365be7f105cbabf95088b79f6d888d2ac67bda06bb8140c8a159da6eda187",
+  "mainChangedFiles": [
+    "README.md"
+  ],
+  "liveChecks": [
+    "desktop: 19 images, 4 anchors",
+    "mobile: 19 images, 4 anchors, no article overflow",
+    "reduced motion: all five animations select still sources"
+  ],
+  "referenceRepos": [
+    "mike007jd/voxel-musou",
+    "Khanh-glitch/Heroes-Assemble"
+  ]
+}

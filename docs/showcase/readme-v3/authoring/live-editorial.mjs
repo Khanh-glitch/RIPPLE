@@ -1,0 +1,11 @@
+import{createRequire}from'node:module';import{resolve}from'node:path';import{writeFileSync}from'node:fs';
+const{chromium}=createRequire(resolve(process.env.RIPPLE_MEDIA_DEPS))('playwright');const b=await chromium.launch({executablePath:process.env.RIPPLE_CHROME,headless:true}),reports=[];
+try{for(const[name,width,motion]of[['desktop',1440,'no-preference'],['mobile',390,'no-preference'],['reduced-motion',1120,'reduce']]){
+ const p=await b.newPage({viewport:{width,height:1000},reducedMotion:motion});await p.goto('https://github.com/Khanh-glitch/RIPPLE?readme=editorial-v4',{waitUntil:'domcontentloaded'});const a=p.locator('article.markdown-body').first();await a.waitFor({timeout:30000});
+ await p.waitForFunction(()=>{const a=document.querySelector('article.markdown-body');return a&&a.querySelector('img[src*="nav-gameplay"]')&&[...a.querySelectorAll('img')].every(im=>im.complete&&im.naturalWidth>0)},null,{timeout:60000});
+ const result=await a.evaluate(a=>({overflow:a.scrollWidth>a.clientWidth+2,images:[...a.querySelectorAll('img')].map(im=>({alt:im.alt,width:im.naturalWidth,url:im.closest('picture')?.querySelector('source[media="(prefers-reduced-motion: reduce)"]')?.srcset,current:im.currentSrc})),anchors:[...a.querySelectorAll('a[href^="#"]')].filter(x=>!x.classList.contains('anchor')).map(x=>{const hash=decodeURIComponent(x.getAttribute('href').slice(1));return{hash,exists:!!(document.getElementById(hash)||document.getElementById('user-content-'+hash)||a.querySelector('[name="'+CSS.escape(hash)+'"]')||a.querySelector('[name="user-content-'+CSS.escape(hash)+'"]'))}})}));
+ if(result.overflow||result.anchors.some(x=>!x.exists))throw Error(JSON.stringify(result));
+ if(motion==='reduce'&&result.images.filter(x=>x.url).some(x=>x.url!==x.current))throw Error('Reduced-motion source not selected');
+ if(name!=='reduced-motion')await a.screenshot({path:resolve('../outputs',name==='desktop'?'RIPPLE-README-live.png':'RIPPLE-README-mobile.png'),animations:'disabled'});
+ reports.push({name,...result});await p.close();console.log('PASS',name,result.images.length,'images',result.anchors.length,'anchors');
+}writeFileSync(resolve('../work/ripple/readme-v2/live-editorial-check.json'),JSON.stringify(reports,null,2))}finally{await b.close()}

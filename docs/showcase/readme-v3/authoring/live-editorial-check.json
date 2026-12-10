@@ -1,0 +1,374 @@
+[
+  {
+    "name": "desktop",
+    "overflow": false,
+    "images": [
+      {
+        "alt": "Xem gameplay",
+        "width": 224,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/nav-gameplay.svg"
+      },
+      {
+        "alt": "Khám phá đồ chơi",
+        "width": 224,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/nav-toybox.svg"
+      },
+      {
+        "alt": "Khám phá runtime",
+        "width": 224,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/nav-engineering.svg"
+      },
+      {
+        "alt": "RIPPLE / Stillwater Logo chữ của RIPPLE trên nền ảnh chụp trực tiếp trong Water Lab",
+        "width": 3200,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/showcase/readme-v3/cover-wide.webp"
+      },
+      {
+        "alt": "Chơi RIPPLE ngay trên trình duyệt",
+        "width": 480,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/showcase/readme-v3/play.svg"
+      },
+      {
+        "alt": "01 / Sóng là cách bạn chơi",
+        "width": 2200,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/heading-gameplay.webp"
+      },
+      {
+        "alt": "Gameplay thật: sóng đẩy hai bóng vàng ghép thành một, rồi đưa bóng vào lỗ cùng màu",
+        "width": 896,
+        "url": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/showcase/readme-v3/gameplay-still.webp",
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/showcase/readme-v3/gameplay.webp"
+      },
+      {
+        "alt": "02 / Một khay, nhiều cách giải",
+        "width": 2200,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/heading-toybox.webp"
+      },
+      {
+        "alt": "Cá thật trong runtime quẫy đuôi, bơi tới và đẩy quả bóng đỏ về phía trước",
+        "width": 900,
+        "url": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/fish-still.webp",
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/fish.webp"
+      },
+      {
+        "alt": "Ếch co chân rồi nhảy dọc mặt nước, tạo xung sóng khi tiếp nước",
+        "width": 900,
+        "url": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/frog-still.webp",
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/frog.webp"
+      },
+      {
+        "alt": "Ba quả bom thật kích nổ lần lượt, nước bắn lên và bóng văng khỏi vùng nổ",
+        "width": 900,
+        "url": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/chain-still.webp",
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/chain.webp"
+      },
+      {
+        "alt": "Bowling rơi xuống gom bóng; bọt biển hấp thụ năng lượng và được bóp để xả sóng",
+        "width": 900,
+        "url": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/gather-still.webp",
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/gather.webp"
+      },
+      {
+        "alt": "03 / Hai cách nghịch nước",
+        "width": 2200,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/heading-worlds.webp"
+      },
+      {
+        "alt": "Ảnh chơi Stillwater thật với mục tiêu, lỗ màu và khay đồ chơi của màn thứ chín",
+        "width": 1080,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/mode-stillwater.webp"
+      },
+      {
+        "alt": "Water Lab thật với khay đủ bảy món đồ chơi và các đồ chơi được thả trên nước",
+        "width": 1080,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/mode-lab.webp"
+      },
+      {
+        "alt": "04 / Bên dưới mặt nước",
+        "width": 2200,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/heading-engineering.webp"
+      },
+      {
+        "alt": "Kiến trúc RIPPLE: chuột và chạm đưa lệnh vào World 60 Hz; nước 160 × 320 dùng chung cho vật lý, WebGL2 và Canvas2D",
+        "width": 1600,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/showcase/readme-v3/runtime.svg"
+      },
+      {
+        "alt": "05 / Mang mặt hồ về máy",
+        "width": 2200,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/heading-run.webp"
+      },
+      {
+        "alt": "Biểu tượng R gợn sóng của RIPPLE",
+        "width": 128,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/brand/ripple-v1/ripple-mark-128.png"
+      }
+    ],
+    "anchors": [
+      {
+        "hash": "gameplay",
+        "exists": true
+      },
+      {
+        "hash": "toybox",
+        "exists": true
+      },
+      {
+        "hash": "engineering",
+        "exists": true
+      },
+      {
+        "hash": "engineering",
+        "exists": true
+      }
+    ]
+  },
+  {
+    "name": "mobile",
+    "overflow": false,
+    "images": [
+      {
+        "alt": "Xem gameplay",
+        "width": 224,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/nav-gameplay.svg"
+      },
+      {
+        "alt": "Khám phá đồ chơi",
+        "width": 224,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/nav-toybox.svg"
+      },
+      {
+        "alt": "Khám phá runtime",
+        "width": 224,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/nav-engineering.svg"
+      },
+      {
+        "alt": "RIPPLE / Stillwater Logo chữ của RIPPLE trên nền ảnh chụp trực tiếp trong Water Lab",
+        "width": 1800,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/showcase/readme-v3/cover-compact.webp"
+      },
+      {
+        "alt": "Chơi RIPPLE ngay trên trình duyệt",
+        "width": 480,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/showcase/readme-v3/play.svg"
+      },
+      {
+        "alt": "01 / Sóng là cách bạn chơi",
+        "width": 1280,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/heading-gameplay-compact.webp"
+      },
+      {
+        "alt": "Gameplay thật: sóng đẩy hai bóng vàng ghép thành một, rồi đưa bóng vào lỗ cùng màu",
+        "width": 896,
+        "url": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/showcase/readme-v3/gameplay-still.webp",
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/showcase/readme-v3/gameplay.webp"
+      },
+      {
+        "alt": "02 / Một khay, nhiều cách giải",
+        "width": 1280,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/heading-toybox-compact.webp"
+      },
+      {
+        "alt": "Cá thật trong runtime quẫy đuôi, bơi tới và đẩy quả bóng đỏ về phía trước",
+        "width": 900,
+        "url": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/fish-still.webp",
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/fish.webp"
+      },
+      {
+        "alt": "Ếch co chân rồi nhảy dọc mặt nước, tạo xung sóng khi tiếp nước",
+        "width": 900,
+        "url": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/frog-still.webp",
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/frog.webp"
+      },
+      {
+        "alt": "Ba quả bom thật kích nổ lần lượt, nước bắn lên và bóng văng khỏi vùng nổ",
+        "width": 900,
+        "url": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/chain-still.webp",
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/chain.webp"
+      },
+      {
+        "alt": "Bowling rơi xuống gom bóng; bọt biển hấp thụ năng lượng và được bóp để xả sóng",
+        "width": 900,
+        "url": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/gather-still.webp",
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/gather.webp"
+      },
+      {
+        "alt": "03 / Hai cách nghịch nước",
+        "width": 1280,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/heading-worlds-compact.webp"
+      },
+      {
+        "alt": "Ảnh chơi Stillwater thật với mục tiêu, lỗ màu và khay đồ chơi của màn thứ chín",
+        "width": 1080,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/mode-stillwater.webp"
+      },
+      {
+        "alt": "Water Lab thật với khay đủ bảy món đồ chơi và các đồ chơi được thả trên nước",
+        "width": 1080,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/mode-lab.webp"
+      },
+      {
+        "alt": "04 / Bên dưới mặt nước",
+        "width": 1280,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/heading-engineering-compact.webp"
+      },
+      {
+        "alt": "Kiến trúc RIPPLE: chuột và chạm đưa lệnh vào World 60 Hz; nước 160 × 320 dùng chung cho vật lý, WebGL2 và Canvas2D",
+        "width": 1600,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/showcase/readme-v3/runtime.svg"
+      },
+      {
+        "alt": "05 / Mang mặt hồ về máy",
+        "width": 1280,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/heading-run-compact.webp"
+      },
+      {
+        "alt": "Biểu tượng R gợn sóng của RIPPLE",
+        "width": 128,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/brand/ripple-v1/ripple-mark-128.png"
+      }
+    ],
+    "anchors": [
+      {
+        "hash": "gameplay",
+        "exists": true
+      },
+      {
+        "hash": "toybox",
+        "exists": true
+      },
+      {
+        "hash": "engineering",
+        "exists": true
+      },
+      {
+        "hash": "engineering",
+        "exists": true
+      }
+    ]
+  },
+  {
+    "name": "reduced-motion",
+    "overflow": false,
+    "images": [
+      {
+        "alt": "Xem gameplay",
+        "width": 224,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/nav-gameplay.svg"
+      },
+      {
+        "alt": "Khám phá đồ chơi",
+        "width": 224,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/nav-toybox.svg"
+      },
+      {
+        "alt": "Khám phá runtime",
+        "width": 224,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/nav-engineering.svg"
+      },
+      {
+        "alt": "RIPPLE / Stillwater Logo chữ của RIPPLE trên nền ảnh chụp trực tiếp trong Water Lab",
+        "width": 3200,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/showcase/readme-v3/cover-wide.webp"
+      },
+      {
+        "alt": "Chơi RIPPLE ngay trên trình duyệt",
+        "width": 480,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/showcase/readme-v3/play.svg"
+      },
+      {
+        "alt": "01 / Sóng là cách bạn chơi",
+        "width": 2200,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/heading-gameplay.webp"
+      },
+      {
+        "alt": "Gameplay thật: sóng đẩy hai bóng vàng ghép thành một, rồi đưa bóng vào lỗ cùng màu",
+        "width": 960,
+        "url": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/showcase/readme-v3/gameplay-still.webp",
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/showcase/readme-v3/gameplay-still.webp"
+      },
+      {
+        "alt": "02 / Một khay, nhiều cách giải",
+        "width": 2200,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/heading-toybox.webp"
+      },
+      {
+        "alt": "Cá thật trong runtime quẫy đuôi, bơi tới và đẩy quả bóng đỏ về phía trước",
+        "width": 900,
+        "url": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/fish-still.webp",
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/fish-still.webp"
+      },
+      {
+        "alt": "Ếch co chân rồi nhảy dọc mặt nước, tạo xung sóng khi tiếp nước",
+        "width": 900,
+        "url": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/frog-still.webp",
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/frog-still.webp"
+      },
+      {
+        "alt": "Ba quả bom thật kích nổ lần lượt, nước bắn lên và bóng văng khỏi vùng nổ",
+        "width": 900,
+        "url": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/chain-still.webp",
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/chain-still.webp"
+      },
+      {
+        "alt": "Bowling rơi xuống gom bóng; bọt biển hấp thụ năng lượng và được bóp để xả sóng",
+        "width": 900,
+        "url": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/gather-still.webp",
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/gather-still.webp"
+      },
+      {
+        "alt": "03 / Hai cách nghịch nước",
+        "width": 2200,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/heading-worlds.webp"
+      },
+      {
+        "alt": "Ảnh chơi Stillwater thật với mục tiêu, lỗ màu và khay đồ chơi của màn thứ chín",
+        "width": 1080,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/mode-stillwater.webp"
+      },
+      {
+        "alt": "Water Lab thật với khay đủ bảy món đồ chơi và các đồ chơi được thả trên nước",
+        "width": 1080,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/mode-lab.webp"
+      },
+      {
+        "alt": "04 / Bên dưới mặt nước",
+        "width": 2200,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/heading-engineering.webp"
+      },
+      {
+        "alt": "Kiến trúc RIPPLE: chuột và chạm đưa lệnh vào World 60 Hz; nước 160 × 320 dùng chung cho vật lý, WebGL2 và Canvas2D",
+        "width": 1600,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/showcase/readme-v3/runtime.svg"
+      },
+      {
+        "alt": "05 / Mang mặt hồ về máy",
+        "width": 2200,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/d38da03be486ff5e9ebd849b60dbba40d492d3cc/docs/showcase/readme-v3/heading-run.webp"
+      },
+      {
+        "alt": "Biểu tượng R gợn sóng của RIPPLE",
+        "width": 128,
+        "current": "https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/16167a951215c584e77eb101f2fcf0dc0bfbb957/docs/brand/ripple-v1/ripple-mark-128.png"
+      }
+    ],
+    "anchors": [
+      {
+        "hash": "gameplay",
+        "exists": true
+      },
+      {
+        "hash": "toybox",
+        "exists": true
+      },
+      {
+        "hash": "engineering",
+        "exists": true
+      },
+      {
+        "hash": "engineering",
+        "exists": true
+      }
+    ]
+  }
+]
