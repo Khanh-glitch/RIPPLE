@@ -1,0 +1,21 @@
+{
+  "note": "Desktop WebKit and touch-emulated Chromium; interruption states are injected. Physical iPhone silent switch and audio route require device confirmation.",
+  "reports": [
+    {
+      "engine": "WebKit",
+      "skipped": "This Windows browser build does not expose Web Audio"
+    },
+    {
+      "engine": "Chromium",
+      "decodedClips": 31,
+      "firstTouchStartsAudio": true,
+      "outputPeak": 0.40710926055908203,
+      "interruptedTouchRecovery": true,
+      "foregroundRecovery": true,
+      "pageShowRecovery": true,
+      "singleContext": true,
+      "errors": [],
+      "mutedSettingsRespected": true
+    }
+  ]
+}
