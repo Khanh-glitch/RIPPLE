@@ -9,7 +9,7 @@ function run(lvId: string, dts: number[], sched: Action[] | null, seed: number) 
   const w = new World(lv); const n0 = w.aliveBalls().length;
   const rec: Action[] = []; let si = 0, maxSp = 0, it = 0;
   const pre = () => {
-    if (sched) { while (si < sched.length && sched[si].tick === w.tick) { const a = sched[si++]; if (a.k === "tap") w.tap(a.x, a.z); else w.drop(a.k, a.x, a.z); } }
+    if (sched) { while (si < sched.length && sched[si].tick === w.tick) { const a = sched[si++]; w.applyAction(a); } }
     else if (w.tick % 5 === 0) { // heavy spam: an action every 5 ticks (12/s)
       const x = (rnd() - 0.5) * 9, z = (rnd() - 0.5) * 9;
       if (rnd() < 0.25 && lv.objects.length) { const k = lv.objects[(rnd() * lv.objects.length) | 0] as ObjKind; if (w.coins >= OBJECTS[k].cost) w.drop(k, x, z); }

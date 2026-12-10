@@ -90,7 +90,7 @@ const lv: LevelDef[] = [
     id: "1-11", name: L("Stillwater", "Mặt nước tĩnh lặng"),
     zone: [box(0, -1.2, 4.3, 4.8, 2), circ(0, 3.6, 3.2)],
     balls: [B(-2.6, -4.0, 0), B(-1.0, -3.2, 0), B(2.4, -3.6, 1), B(1.2, -1.6, 1), B(-3.0, 0.0, 2), B(-1.0, 1.0, 2, 2), B(3.0, 0.4, 3), B(1.0, 2.2, 3), B(-1.8, 3.6, 3, 2), B(2.2, 4.2, 0)],
-    holes: [H(-3.2, -5.0, 0, 4), H(3.2, -5.0, 1, 3), H(-3.4, 4.2, 2, 3), H(3.4, 3.2, 3, 4)],
+    holes: [H(-2.5, -4.8, 0, 4), H(2.8, -4.5, 1, 3), H(-2.1, 4.0, 2, 3), H(1.9, 3.4, 3, 4)],
     time: 110, budget: 12, objects: ["pebble", "duck", "sponge", "bomb", "fish", "frog", "bowling"], minScore: 70,
     stars: [[{ k: "score", v: 70 }], [{ k: "score", v: 90 }], [{ k: "score", v: 100 }, { k: "merges", v: 2 }, { k: "swaps", v: 1 }]],
     hints: [L("Everything you've learned, in one calm sea.", "Mọi điều bạn đã học, trong một vùng nước phẳng lặng.")],

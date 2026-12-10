@@ -1,7 +1,7 @@
 // Three.js renderer for the world: GPU-textured heightfield water + PBR rubber toys + splash particles.
 import * as THREE from "three";
 import { World, type Body, type Ev } from "../game/world";
-import { COLORS, zoneSd, type ObjKind } from "../game/defs";
+import { BUOY_RADIUS, COLORS, type ObjKind } from "../game/defs";
 import { GRID } from "../game/water";
 import { partFrag, partVert, waterFrag, waterVert } from "./shaders";
 
@@ -269,26 +269,9 @@ export class Engine {
 
   // ---------- setup helpers ----------
   private buildBuoys(w: World) {
-    const zone = w.lv.zone;
-    let cx = 0, cz = 0;
-    zone.forEach((z) => { cx += z.x; cz += z.z; }); cx /= zone.length; cz /= zone.length;
-    const poly: { x: number; z: number }[] = [];
-    for (let i = 0; i < 360; i++) {
-      const a = (i / 360) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
-      let lo = 0, hi = 14;
-      for (let k = 0; k < 22; k++) { const mid = (lo + hi) / 2; if (zoneSd(zone, cx + dx * mid, cz + dz * mid) < 0) lo = mid; else hi = mid; }
-      poly.push({ x: cx + dx * lo, z: cz + dz * lo });
-    }
-    const pts: { x: number; z: number }[] = [poly[0]];
-    let acc = 0;
-    const SP = 0.82;
-    for (let i = 1; i <= poly.length; i++) {
-      const a = poly[i - 1], b = poly[i % poly.length];
-      acc += Math.hypot(b.x - a.x, b.z - a.z);
-      if (acc >= SP) { acc = 0; pts.push(b); }
-    }
+    const pts = w.buoys;
     this.buoyPts = pts;
-    const im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 16, 12), mat(0xffffff, 0.35, 0.7), pts.length);
+    const im = new THREE.InstancedMesh(new THREE.SphereGeometry(BUOY_RADIUS, 16, 12), mat(0xffffff, 0.35, 0.7), pts.length);
     const red = new THREE.Color("#ff5a4f"), white = new THREE.Color("#fff6ea");
     pts.forEach((_, i) => im.setColorAt(i, i % 2 ? red : white));
     im.frustumCulled = false;

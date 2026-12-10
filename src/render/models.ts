@@ -196,6 +196,10 @@ function link(g: THREE.Group, m: THREE.Material, a: V3, b: V3, r: number) {
   const o = oval(g, m, start.add(end).multiplyScalar(0.5).toArray() as V3, [r, delta.length() / 2 + r * 0.4, r]);
   o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize()); return o;
 }
+// Rest geometry stays unchanged; the native pack preserves these articulated joints.
+function joint<T extends THREE.Object3D>(object: T, role: string, pivot: V3, parent?: string): T {
+  object.userData.motion = { role, pivot, parent }; return object;
+}
 function frog(g: THREE.Group) {
   const green = material("#3f7c1e", 0.24, 0.8), olive = material("#2c5116", 0.25, 0.8);
   const cream = material("#d1c883", 0.36, 0.35), white = material("#e6dc9d", 0.22, 0.55), black = material("#111b08", 0.16, 0.8);
@@ -208,14 +212,15 @@ function frog(g: THREE.Group) {
     oval(g, white, [s * 0.371, 0.895, 0.54], [0.157, 0.161, 0.129]);
     oval(g, black, [s * 0.411, 0.9, 0.622], [0.108, 0.123, 0.076]);
     oval(g, material("#ffffed", 0.1), [s * 0.423 - 0.01, 0.951, 0.677], [0.029, 0.031, 0.021]);
-    oval(g, olive, [s * 0.54, 0.286, -0.36], [0.237, 0.24, 0.43]);
-    link(g, green, [s * 0.62, 0.25, -0.43], [s * 0.731, 0.109, 0.08], 0.117);
-    link(g, green, [s * 0.44, 0.491, 0.32], [s * 0.635, 0.08, 0.48], 0.089);
+    const side = s < 0 ? "left" : "right", hip: V3 = [s * 0.39, 0.38, -0.28], knee: V3 = [s * 0.62, 0.25, -0.43], shoulder: V3 = [s * 0.44, 0.491, 0.32];
+    joint(oval(g, olive, [s * 0.54, 0.286, -0.36], [0.237, 0.24, 0.43]), `thigh-${side}`, hip);
+    joint(link(g, green, [s * 0.62, 0.25, -0.43], [s * 0.731, 0.109, 0.08], 0.117), `shin-${side}`, knee, `thigh-${side}`);
+    joint(link(g, green, [s * 0.44, 0.491, 0.32], [s * 0.635, 0.08, 0.48], 0.089), `front-${side}`, shoulder);
     for (const [fx, fz] of [[0.64, 0.48], [0.74, 0.08]]) {
       for (let i = 0; i < 3; i++) {
         const x = s * (fx + (i - 0.5) * 0.095), z = fz + 0.2 + (i % 2) * 0.075;
-        link(g, green, [s * fx, 0.072, fz], [x, 0.04, z], 0.035);
-        oval(g, green, [x, 0.041, z], [0.061, 0.037, 0.073]);
+        joint(link(g, green, [s * fx, 0.072, fz], [x, 0.04, z], 0.035), `${fx < 0.7 ? "front" : "shin"}-${side}`, fx < 0.7 ? shoulder : knee, fx < 0.7 ? undefined : `thigh-${side}`);
+        joint(oval(g, green, [x, 0.041, z], [0.061, 0.037, 0.073]), `${fx < 0.7 ? "front" : "shin"}-${side}`, fx < 0.7 ? shoulder : knee, fx < 0.7 ? undefined : `thigh-${side}`);
       }
     }
     for (let i = 0; i < 6; i++) {
@@ -237,12 +242,12 @@ function frog(g: THREE.Group) {
 function fish(g: THREE.Group) {
   const red = material("#ee7d3b", 0.29, 0.8), orange = material("#c9532a", 0.32, 0.55);
   oval(g, red, [0, 0.48, 0], [0.35, 0.43, 0.73]);
-  const tail = new THREE.Group(); tail.name = "animated-tail"; tail.position.set(0, 0.47, -0.57); g.add(tail);
+  const tail = new THREE.Group(); tail.name = "animated-tail"; tail.position.set(0, 0.47, -0.57); g.add(tail); joint(tail, "tail", [0, 0.47, -0.57]);
   for (const s of [-1, 1]) {
     const fin = oval(tail, orange, [0, s * 0.14, -0.2], [0.07, 0.14, 0.37]); fin.rotation.x = s * 0.6;
     oval(g, material("#fff1d0"), [s * 0.245, 0.58, 0.406], [0.11, 0.12, 0.12]);
     oval(g, material("#1a2019", 0.1), [s * 0.32, 0.595, 0.46], [0.073, 0.079, 0.073]);
-    const f = oval(g, orange, [s * 0.3, 0.39, -0.02], [0.09, 0.14, 0.27]); f.rotation.y = s * 0.65;
+    const f = oval(g, orange, [s * 0.3, 0.39, -0.02], [0.09, 0.14, 0.27]); f.rotation.y = s * 0.65; joint(f, s < 0 ? "fin-left" : "fin-right", [s * 0.3, 0.39, -0.02]);
   }
   oval(g, orange, [0, 0.82, -0.1], [0.047, 0.21, 0.34]);
   for (const z of [-0.29, 0.12]) {

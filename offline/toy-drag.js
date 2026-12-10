@@ -23,27 +23,24 @@ function installToyDrag({root,ui,canvas,world,renderer,enabled,drop,asset,transl
   }
   const cancel=()=>stop(true);
 
-  function candidate(x,y) {
-    // Actual hit-testing ignores pointer capture and the non-interactive preview.
-    if(document.elementFromPoint(x,y)!==canvas)return null;
-    const footer=ui.querySelector('.gamefooter').getBoundingClientRect();
-    if(y>=footer.top&&x>=footer.left&&x<footer.right)return null;
-    const p=renderer().unproject(x,y),w=world(),kind=held.kind;
-    // Keep preview and release consistent with World's native drop gate.
-    // canAct is an ordinary method of the standalone compiled engine.
-    return w.canAct(p.x,p.z)&&w.lv.objects.includes(kind)&&w.coins>=objects[kind].cost?p:null;
+  // One shared screen-space aim point drives the reticle, model and committed drop.
+  function aimAt(x,y){
+    const box=canvas.getBoundingClientRect(),px=x-box.left,py=y-box.top;
+    const side=Math.tanh((box.width/2-px)/80);
+    const ax=Math.max(12,Math.min(box.width-12,px+side*(held.touch?42:32)));
+    const ay=Math.max(12,Math.min(box.height-12,py-(held.touch?18:12)));
+    return {x:box.left+ax,y:box.top+ay,lift:Math.min(held.touch?88:74,Math.max(0,ay-26))};
   }
-
-  function liftAt(y) {
-    const py=y-canvas.getBoundingClientRect().top;
-    return Math.min(held.touch?61:52,Math.max(0,py-26));
+  function candidate(x,y) {
+    if(document.elementFromPoint(x,y)!==canvas)return null;
+    const aim=aimAt(x,y),p=renderer().unproject(aim.x,aim.y),w=world(),kind=held.kind;
+    return w.canDrop(p.x,p.z)&&w.lv.objects.includes(kind)&&w.coins>=objects[kind].cost?{...p,aim}:null;
   }
   function positionPreview(x,y) {
-    const rect=root.getBoundingClientRect(),px=x-rect.left,py=y-rect.top;
-    const dx=Math.max(48,Math.min(rect.width-48,px))-px;
-    const lift=liftAt(y);
+    const rect=root.getBoundingClientRect(),aim=aimAt(x,y),px=aim.x-rect.left,py=aim.y-rect.top;
+    const dx=0,lift=aim.lift;
     held.x=x;held.y=y;
-    held.valid=!!candidate(x,y);
+    held.valid=!!candidate(x,y);if(!held.valid)held.rendered=null;
     preview.style.transform=`translate3d(${px}px,${py}px,0)`;
     preview.style.setProperty('--dx',dx+'px');
     preview.style.setProperty('--dy',-lift+'px');
@@ -77,10 +74,12 @@ function installToyDrag({root,ui,canvas,world,renderer,enabled,drop,asset,transl
     if(!h||h.id!==e.pointerId)return;
     if(!h.active)return stop(Math.hypot(e.clientX-h.startX,e.clientY-h.startY)>=(h.touch?9:6));
     const p=enabled()&&h.world===world()?candidate(e.clientX,e.clientY):null;
-    // Preserve the last rendered heading, but use the exact release coordinate.
-    const pose=p?{lift:liftAt(e.clientY),yaw:h.yaw??-.4}:null;
+    // Commit the last visible pose, including its aim point, even when pointerup
+    // arrives between animation frames. Releasing over a control still cancels.
+    const shown=p&&(h.rendered||{x:p.x,z:p.z,lift:p.aim.lift,yaw:h.yaw??-.4});
+    const pose=shown?{lift:shown.lift,yaw:shown.yaw,pitch:shown.pitch,roll:shown.roll}:null;
     stop(true);
-    if(p)drop(h.kind,p,pose);
+    if(shown)drop(h.kind,{x:shown.x,z:shown.z},pose);
   });
   window.addEventListener('lostpointercapture',e=>{if(held?.id===e.pointerId&&e.target===held.source)cancel();},true);
   // A cancel targeting another element can arrive before a mouse press acquires capture.
@@ -99,6 +98,7 @@ function installToyDrag({root,ui,canvas,world,renderer,enabled,drop,asset,transl
   return {
     cancel,
     active:()=>!!held?.active,
+    aim:()=>held?.active&&held.rendered?{kind:held.kind,x:held.rendered.x,z:held.rendered.z}:null,
     draw(time) {
       if(!held)return;
       if(!enabled()||held.world!==world()||held.source.disabled)return cancel();
@@ -110,7 +110,9 @@ function installToyDrag({root,ui,canvas,world,renderer,enabled,drop,asset,transl
       preview.toggleAttribute('data-mesh',useNative&&!!gl);
       if(!useNative)return;
       held.yaw=reduced.matches?-.4:-.4+Math.sin(time*3.6)*.25;
-      r.airToy(world(),held.kind,p.x,p.z,liftAt(held.y),held.yaw,time);
+      const lift=p.aim.lift,h=Math.min(1,lift/61),pose={lift,yaw:held.yaw,pitch:.42*h,roll:-.14*h};
+      held.rendered={x:p.x,z:p.z,...pose};
+      r.airToy(world(),held.kind,p.x,p.z,lift,held.yaw,time,pose);
     },
   };
 }

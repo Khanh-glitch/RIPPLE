@@ -10,7 +10,7 @@ for (const lv of ALL_LEVELS) {
     const d = JSON.parse(fs.readFileSync("scripts/solutions/" + f, "utf8"));
     const w = new World(lv); const acts = [...d.actions]; let i = 0;
     while (w.phase !== "end" && w.tick < 60 * 600) {
-      while (i < acts.length && acts[i].tick === w.tick) { const a = acts[i++]; if (a.k === "tap") w.tap(a.x, a.z); else w.drop(a.k, a.x, a.z); }
+      while (i < acts.length && acts[i].tick === w.tick) { const a = acts[i++]; w.applyAction(a); }
       w.step();
     }
     const r = w.result!;

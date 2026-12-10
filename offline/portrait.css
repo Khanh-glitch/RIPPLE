@@ -88,3 +88,30 @@ html,body{background:#021219;color:#f4fbff;font-family:"Fredoka Variable",ui-rou
 .drag-message{left:var(--dx);top:calc(var(--dy) - 32px);transform:translate(-50%,-100%);color:var(--reticle);background:#052631ed;border:1px solid #a9fff348;border-radius:999px;padding:4px 8px;white-space:nowrap;font:600 10px/1.05 "Fredoka Variable",ui-rounded,system-ui,sans-serif}
 @keyframes toy-held{from{transform:perspective(320px) rotateY(-12deg) rotate(-8deg)}to{transform:perspective(320px) rotateY(12deg) rotate(8deg)}}
 @media(prefers-reduced-motion:reduce){.drag-model{animation:none}}
+
+/* Readable touch help; tray remains available below the tool description. */
+.guide-button{font-size:11px;min-height:28px;padding:4px 10px;white-space:nowrap}
+.toolhelp{font-size:11px;line-height:1.45;color:#fff6d4;background:#063039ed;border-radius:10px;padding:8px 10px;margin-bottom:5px;text-align:left}
+.toolhelp:empty{display:none}
+
+.tool-effects{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+
+/* Match the enlarged held model when no native preview can be drawn. */
+.drag-model{width:104px;height:104px;left:calc(var(--dx) - 52px);top:calc(var(--dy) - 52px)}
+
+/* Playable, spatial onboarding. The pond stays interactive throughout. */
+.learn-header{position:absolute;top:max(20px,env(safe-area-inset-top));left:22px;right:22px;display:flex;justify-content:space-between;align-items:center}
+.learn-progress{display:flex;gap:7px}.learn-progress span{width:26px;height:5px;background:#ffffff32;border-radius:8px}.learn-progress .done{background:#fff0ac}
+.learn-skip,.learn-retry{font-size:12px;background:#07343dcc;border:1px solid #eaffed44;min-height:40px}
+.learn-caption{position:absolute;top:14%;left:16px;right:16px;text-align:center;text-shadow:0 2px 10px #003139}
+.learn-caption>span{display:block;font-size:clamp(22px,6vw,30px);font-weight:650;color:#fff6d9}.learn-caption small{display:block;font-size:15px;color:#dcf9cb;min-height:24px;margin-top:8px}
+.learn-lines{position:absolute;inset:0;overflow:visible;pointer-events:none}.learn-lines path{stroke:#fff0bc99;stroke-width:2;fill:none;stroke-dasharray:4 9;stroke-linecap:round;animation:learn-flow 1s linear infinite}.learn-lines circle{fill:none;stroke:#fff9cf;stroke-width:2;stroke-dasharray:3 6;opacity:.7}
+.learn-cue{position:absolute;width:0;height:0;pointer-events:none}.learn-cue[hidden]{display:none}.learn-cue.waiting{opacity:0;transition:opacity .2s}
+.learn-pulse{position:absolute;width:44px;height:44px;left:-22px;top:-22px;border:2px solid #fff5bc;border-radius:50%;box-shadow:0 0 0 8px #fcf4b31c;animation:learn-tap 1.6s ease-out infinite;background:#ffffff12}
+.learn-finger{position:absolute;left:-8px;top:0;font:42px system-ui;color:#fff5dc;filter:drop-shadow(0 3px 3px #00333c);animation:learn-hand 1.6s ease-in-out infinite}
+.learn-cue b{position:absolute;left:0;top:62px;transform:translateX(-50%);white-space:nowrap;background:#06343de8;border:1px solid #fff1b74d;padding:6px 12px;border-radius:20px;color:#fff6ce;font-size:13px}
+.learn-footer{background:none;display:flex;align-items:center;justify-content:center;gap:22px;padding-bottom:max(24px,env(safe-area-inset-bottom))}.learn-footer .tray{overflow:visible}.learn-footer .trayitem{width:74px;min-height:82px;max-width:none;border-color:#fff2af}.learn-footer .toyicon{width:54px;height:54px}
+@keyframes learn-tap{0%,100%{transform:scale(.85);opacity:.5}45%{transform:scale(1.15);opacity:1}}@keyframes learn-hand{0%,100%{transform:translate(8px,12px)}45%{transform:translate(0,0)}}@keyframes learn-flow{to{stroke-dashoffset:-26}}
+@media(prefers-reduced-motion:reduce){.learn-pulse,.learn-finger,.learn-lines path{animation:none}}
+
+#aimcancel[hidden]{display:none}.trial-done{color:#eaffae!important;border:1px solid #dcf8a777}

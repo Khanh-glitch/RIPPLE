@@ -45,44 +45,44 @@ export const OBJECTS: Record<ObjKind, ObjDef> = {
   pebble: {
     kind: "pebble", cost: 1, emoji: "🪨", r: 0, fall: 0.22,
     name: L("Pebble", "Đá cuội"),
-    desc: L("A sharp, narrow plop. Bonks any ball it lands on.", "Một cú plop gọn và hẹp. Đập thẳng vào bóng nếu rơi trúng."),
+    desc: L("A precise strike on one ball, with very little disturbance to its neighbors. Aim just behind your target.", "Búng một bóng, ít làm xáo trộn bóng bên cạnh. Ngắm sát phía sau bóng cần đẩy."),
     tip: L("Precision nudge", "Đẩy chính xác"),
   },
   duck: {
     kind: "duck", cost: 2, emoji: "🦆", r: 0.62, fall: 0.28,
     name: L("Rubber Duck", "Vịt cao su"),
-    desc: L("Floats for the whole level. A drifting bumper that balls bounce off.", "Nổi suốt màn. Một cái cản trôi lềnh bềnh để bóng nảy lại."),
-    tip: L("Floating wall", "Tường nổi"),
+    desc: L("A rubber bumper. Tap it to release its anchor; move it with waves, then tap again to pin its new position.", "Chạm vịt để nhả neo, dùng sóng di chuyển, rồi chạm lại để neo tại chỗ mới."),
+    tip: L("Bank-shot bumper", "Cản bóng có neo"),
   },
   sponge: {
     kind: "sponge", cost: 3, emoji: "🧽", r: 0.6, fall: 0.25,
     name: L("Sponge", "Bọt biển"),
-    desc: L("Drinks up waves around it for 14s. Park a ball in the calm.", "Hút sóng quanh nó trong 14 giây. Đỗ bóng vào vùng lặng."),
-    tip: L("Calm zone", "Vùng lặng"),
+    desc: L("Absorbs waves into stored energy and brakes balls. Tap a charged sponge to squeeze a wave out and briefly open its calm zone.", "Hút sóng để tích nước và hãm bóng. Khi vạch sáng, chạm để vắt ra một sóng và tạm mở vùng hãm."),
+    tip: L("Absorb & release", "Hút rồi vắt sóng"),
   },
   bomb: {
     kind: "bomb", cost: 4, emoji: "🎈", r: 0.46, fall: 0.3,
     name: L("Water Bomb", "Bom nước"),
-    desc: L("Floats and drifts, then bursts after 2s: a big ring plus a blast.", "Nổi và trôi, nổ sau 2 giây: sóng lớn cùng xung nổ."),
-    tip: L("Delayed blast", "Nổ trễ"),
+    desc: L("Pops after 2 seconds, or when you tap it. Choose the moment to scatter a cluster or ignite a bomb chain.", "Tự nổ sau 2 giây; chạm để nổ sớm đúng lúc. Có thể kích nổ bom bên cạnh."),
+    tip: L("Choose the blast moment", "Chọn thời điểm nổ"),
   },
   fish: {
     kind: "fish", cost: 4, emoji: "🐟", r: 0.42, fall: 0.25,
     name: L("Toy Fish", "Cá đồ chơi"),
-    desc: L("Swims at the nearest ball for 3s and shoves it along the line.", "Bơi về phía bóng gần nhất 3 giây và đẩy nó theo đường thẳng."),
-    tip: L("Aimed push", "Đẩy có hướng"),
+    desc: L("A 6-second motor. Tap the fish, then tap water to choose its heading; it only pushes balls ahead of its nose.", "Động cơ 6 giây. Chạm cá rồi chạm nước để chỉ hướng; cá chỉ đẩy bóng phía trước mũi."),
+    tip: L("Steer the thrust", "Lái hướng đẩy"),
   },
   frog: {
     kind: "frog", cost: 4, emoji: "🐸", r: 0.4, fall: 0.3,
     name: L("Toy Frog", "Ếch đồ chơi"),
-    desc: L("Hops 3 times toward the nearest ball; each landing is a wave pulse.", "Nhảy 3 lần về phía bóng gần nhất; mỗi lần đáp là một xung sóng."),
-    tip: L("Pulse chain", "Chuỗi xung"),
+    desc: L("Three wave pulses along a route. Tap the frog, then a destination to route its remaining hops. You choose the collisions.", "Ba nhịp sóng theo đường bạn chỉ. Chạm ếch rồi chạm đích để đổi đường các cú nhảy còn lại."),
+    tip: L("Route three pulses", "Vạch đường ba nhịp"),
   },
   bowling: {
     kind: "bowling", cost: 5, emoji: "🎳", r: 0, fall: 0.38,
     name: L("Bowling Ball", "Bóng bowling"),
-    desc: L("Digs a deep crater: balls slide in, then the rebound ring throws them out.", "Đào một hố sâu: bóng trượt vào, rồi sóng bật lại hất chúng ra."),
-    tip: L("Gather & scatter", "Gom rồi tán"),
+    desc: L("Sinks into a broad, damped trough. Gathers balls for one second, then settles with a soft ripple. Set up a merge or a later blast.", "Chìm tạo vùng trũng gom và làm chậm bóng trong 1 giây. Tụ cụm để ghép hoặc chuẩn bị một cú nổ."),
+    tip: L("Gather the cluster", "Gom và tụ cụm"),
   },
 };
 export const OBJ_ORDER: ObjKind[] = ["pebble", "duck", "sponge", "bomb", "fish", "frog", "bowling"];
@@ -141,3 +141,34 @@ export function zoneSd(zone: ZonePrim[], x: number, z: number) {
 }
 
 export const DT = 1 / 60;
+
+// One geometry source for the visible buoy floats and their ball colliders.
+export const BUOY_RADIUS = 0.17;
+export function buoyPoints(zone: ZonePrim[]): { x: number; z: number }[] {
+  const cx = zone.reduce((s, p) => s + p.x, 0) / zone.length;
+  const cz = zone.reduce((s, p) => s + p.z, 0) / zone.length;
+  const poly: { x: number; z: number }[] = [];
+  for (let i = 0; i < 360; i++) {
+    const a = i / 360 * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
+    let lo = 0, hi = 14;
+    for (let k = 0; k < 22; k++) { const mid = (lo + hi) / 2; if (zoneSd(zone, cx + dx * mid, cz + dz * mid) < 0) lo = mid; else hi = mid; }
+    poly.push({ x: cx + dx * lo, z: cz + dz * lo });
+  }
+  const pts = [poly[0]]; let distance = 0;
+  for (let i = 1; i < poly.length; i++) {
+    distance += Math.hypot(poly[i].x - poly[i - 1].x, poly[i].z - poly[i - 1].z);
+    if (distance >= 0.72) { distance = 0; pts.push(poly[i]); }
+  }
+  return pts;
+}
+
+// Mechanical roles, shared with aiming and the in-game effect display.
+export const TOOL_RULES = {
+  pebble: { reach:.26, strike:4.4, wave:.22, width:.2 },
+  duck: { anchor:18, damping:6, restitution:.95 },
+  sponge: { radius:2.2, life:18, absorb:.24, brake:4.8, anchor:25, damping:7, capacity:1, minimum:.15, refill:3, release:.65 },
+  bomb: { radius:3.3, fuse:2, blast:7.2, chain:.18 },
+  fish: { life:6, speed:2.8, motor:8, steering:4, reach:.22 },
+  frog: { hops:3, reach:2.0, kick:3.1, jump:2.6, wave:.62 },
+  bowling: { radius:3.3, gather:1, life:1.5, pull:7.5, rebound:.18 },
+} as const;

@@ -1,0 +1,171 @@
+{
+  "scope": "Same offline game, auto quality, deterministic mixed-object scene. WebGL2 via SwiftShader in Chrome; Canvas2D forced separately. These are work counts, not measured device FPS. Wall-clock timings varied substantially under background system load and are excluded from speed claims.",
+  "changes": [
+    "One instanced draw for every buoy and rope segment; original sphere geometry, color, lighting and spring transforms preserved.",
+    "GPU water upload only when world/water/revision/tick changes; visual time continues on every visible frame.",
+    "Double-precision CPU water coordinate, zone and pixel-index cache; identical per-pixel refraction, resolution and refresh cadence.",
+    "Lossless fish/frog PNG atlases; decode fallback images only for Canvas2D.",
+    "Reuse uniform and rig arrays; avoid surface copies when no visual modifier is active; remove overwritten toy builders.",
+    "Muted audio skips sample initialization and starts normally when enabled; hidden pages skip simulation/render."
+  ],
+  "metrics": [
+    {
+      "renderer": "webgl2",
+      "imagesCreated": [
+        118,
+        1
+      ],
+      "drawCallsIn24Frames": [
+        2327,
+        623
+      ],
+      "uniformCallsIn24Frames": [
+        26004,
+        7116
+      ],
+      "sinCallsPerWaterRefresh": [
+        49,
+        49
+      ],
+      "unchangedWaterUploadsIn12Renders": [
+        12,
+        0
+      ],
+      "fileBytes": [
+        7535938,
+        7317872
+      ],
+      "resolution": [
+        390,
+        844
+      ],
+      "quality": "auto"
+    },
+    {
+      "renderer": "canvas2d",
+      "imagesCreated": [
+        124,
+        10
+      ],
+      "drawCallsIn24Frames": [
+        0,
+        0
+      ],
+      "uniformCallsIn24Frames": [
+        0,
+        0
+      ],
+      "sinCallsPerWaterRefresh": [
+        304035,
+        848
+      ],
+      "unchangedWaterUploadsIn12Renders": [
+        0,
+        0
+      ],
+      "fileBytes": [
+        7535938,
+        7317872
+      ],
+      "resolution": [
+        320,
+        667
+      ],
+      "quality": "auto"
+    }
+  ],
+  "parity": [
+    {
+      "renderer": "webgl2",
+      "physicsIdentical": true,
+      "spriteFramesIdentical": 117,
+      "resolutionIdentical": true,
+      "screenshots": [
+        {
+          "frame": 0,
+          "maxChannelDifference": 0,
+          "meanChannelDifference": 0,
+          "changedPixels": 0,
+          "pixelsOverOne": 0,
+          "totalPixels": 329160
+        },
+        {
+          "frame": 12,
+          "maxChannelDifference": 0,
+          "meanChannelDifference": 0,
+          "changedPixels": 0,
+          "pixelsOverOne": 0,
+          "totalPixels": 329160
+        },
+        {
+          "frame": 24,
+          "maxChannelDifference": 1,
+          "meanChannelDifference": 7.595090533479159e-7,
+          "changedPixels": 1,
+          "pixelsOverOne": 0,
+          "totalPixels": 329160
+        }
+      ]
+    },
+    {
+      "renderer": "canvas2d",
+      "physicsIdentical": true,
+      "spriteFramesIdentical": 117,
+      "resolutionIdentical": true,
+      "screenshots": [
+        {
+          "frame": 0,
+          "maxChannelDifference": 0,
+          "meanChannelDifference": 0,
+          "changedPixels": 0,
+          "pixelsOverOne": 0,
+          "totalPixels": 213440
+        },
+        {
+          "frame": 12,
+          "maxChannelDifference": 0,
+          "meanChannelDifference": 0,
+          "changedPixels": 0,
+          "pixelsOverOne": 0,
+          "totalPixels": 213440
+        },
+        {
+          "frame": 24,
+          "maxChannelDifference": 0,
+          "meanChannelDifference": 0,
+          "changedPixels": 0,
+          "pixelsOverOne": 0,
+          "totalPixels": 213440
+        }
+      ]
+    }
+  ],
+  "physics": {
+    "passed": true,
+    "steps": 240,
+    "checkpoints": 25,
+    "waterArrays": [
+      "h",
+      "v",
+      "gx",
+      "gz",
+      "foam",
+      "mask"
+    ],
+    "comparison": "bit identical",
+    "bodiesFieldsEventsAndScoresIdentical": true
+  },
+  "checksPassed": [
+    "TypeScript --noEmit",
+    "Offline production build",
+    "Pixel, resolution and 117 sprite-frame parity",
+    "240-step full physics-array parity",
+    "Natural water/sponge presentation",
+    "Creature motion and both browser renderers",
+    "Duck motion and both browser renderers",
+    "Bomb motion, chain explosions and both browser renderers",
+    "Buoy collision, waves crossing the boundary, full-water drops",
+    "All seven object mechanical roles",
+    "Held-to-falling handoff in WebGL2 and Canvas2D"
+  ]
+}

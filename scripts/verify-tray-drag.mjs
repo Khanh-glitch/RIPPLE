@@ -30,14 +30,16 @@ async function point(page,x,z) {
 }
 async function verifyReticle(page,p) {
   await page.waitForFunction(p=>{
-    const r=document.querySelector('.drag-preview:not([hidden]) .drag-target')?.getBoundingClientRect();
-    return r&&Math.round(r.x+r.width/2)===p.x&&Math.round(r.y+r.height/2)===p.y;
+    const box=document.querySelector('.drag-preview:not([hidden]) .drag-target')?.getBoundingClientRect(),aim=window.qaAim;
+    if(!box||!aim)return false;const r=__ripple.renderer(),c=r.canvas.getBoundingClientRect(),q=r.project(aim.x,aim.z);
+    const touch=navigator.maxTouchPoints>0,px=p.x-c.left,py=p.y-c.top;
+    const expectedX=c.left+Math.max(12,Math.min(c.width-12,px+Math.tanh((c.width/2-px)/80)*(touch?42:32)));
+    const expectedY=c.top+Math.max(12,Math.min(c.height-12,py-(touch?18:12)));
+    return Math.hypot(box.x+box.width/2-expectedX,box.y+box.height/2-expectedY)<1&&Math.hypot(box.x+box.width/2-c.left-q.x,box.y+box.height/2-c.top-q.y)<1;
   },p,{timeout:5000});
-  const t=await center(drag(page).locator('.drag-target'));
-  assert.deepEqual(t,p,'aim reticle must mark the actual contact point');
 }
 async function verifyDrop(page,prev,kind,cost,at) {
-  const expected=await page.evaluate(p=>window.__ripple.renderer().unproject(p.x,p.y),at);
+  const expected=await page.evaluate(p=>{const a=__ripple.world().actions.at(-1);return a.k==='tap'?__ripple.renderer().unproject(p.x,p.y):(window.qaWasDragging?window.qaAim:__ripple.renderer().unproject(p.x,p.y))},at);
   await drag(page).waitFor({state:'detached'});
   const after=await state(page), a=after.actions.at(-1);
   assert.equal(after.coins,prev.coins-cost);
@@ -94,9 +96,9 @@ for(const [label,mobile] of [['webgl2',false],['canvas2d',true]]) {
       await document.fonts.ready;
       const d=window.__ripple,p=Object.getPrototypeOf(d.world()),drop=p.drop;
       window.qaDrops=[];
-      p.drop=function(...args){window.qaDrops.push(args);return drop.apply(this,args)};
+      p.drop=function(...args){window.qaWasDragging=!!window.qaHeld;window.qaHeld=false;window.qaDrops.push(args);return drop.apply(this,args)};
       const r=d.renderer(),air=r.airToy;window.qaPreviewDraws=0;
-      r.airToy=function(...args){if(document.querySelector('.drag-preview')?.hasAttribute('data-native'))window.qaPreviewDraws++;return air.apply(this,args)};
+      r.airToy=function(...args){if(document.querySelector('.drag-preview')?.hasAttribute('data-native')){window.qaPreviewDraws++;window.qaHeld=true;window.qaAim={x:args[2],z:args[3]};}return air.apply(this,args)};
     });
     assert.equal(await page.evaluate(()=>window.__ripple.renderer().kind),label);
     await cta(page,'[data-action="continue"]');
@@ -106,12 +108,12 @@ for(const [label,mobile] of [['webgl2',false],['canvas2d',true]]) {
     assert(star.y+star.height<=home.y+home.height);
     if(mobile)await page.locator('#shell').screenshot({path:resolve(out,'RIPPLE-start-portrait.png')});
 
-    // Run campaign legal drop + invalid zone, cancel, pause and legacy click placement.
+    // Run campaign inner/outer water drops, cancel, pause and click placement.
     await page.locator('[data-action="continue"]').click();
     await cta(page,'[data-action="start"]');
     await page.locator('[data-action="start"]').click();
     await page.waitForFunction(()=>window.__ripple.screen()==='play'&&window.__ripple.renderer().half[0]<9);
-    const first=await state(page);
+    let first=await state(page);
     const pebble=await center(toy(page,'pebble'));
     const in1=await point(page,-.6,-.8);
     const outside=await page.evaluate(()=>{
@@ -128,10 +130,12 @@ for(const [label,mobile] of [['webgl2',false],['canvas2d',true]]) {
     await verifyReticle(page,in1);
     await assertSame(page,first);
     await input.move(outside);
-    await testMessage(page,false);
+    await testMessage(page,true);
     await input.release();
     await drag(page).waitFor({state:'detached'});
-    await assertSame(page,first);
+    await verifyDrop(page,first,'pebble',1,outside);
+    await page.locator('[data-action="quickrestart" ]').click();
+    first=await state(page);
     assert.equal(await toy(page,'pebble').getAttribute('aria-pressed'),'false');
 
     await input.press(pebble);

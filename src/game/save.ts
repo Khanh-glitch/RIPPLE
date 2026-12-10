@@ -3,7 +3,7 @@ import { OBJ_ORDER, type ObjKind } from "./defs";
 import { ALL_LEVELS } from "./levels";
 
 export interface Settings { sfx: number; music: number; haptics: boolean; quality: "auto" | "high" | "low"; lang: "vi" | "en" }
-export interface Save { v: 1; levels: Record<string, { stars: number; best: number }>; loadout: ObjKind[]; settings: Settings; seen: ObjKind[] }
+export interface Save { v: 1; tutorial?: number; levels: Record<string, { stars: number; best: number }>; loadout: ObjKind[]; settings: Settings; seen: ObjKind[] }
 
 const KEY = "ripple.revision2.save.v1";
 const defaults = (): Save => ({

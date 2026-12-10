@@ -2,7 +2,7 @@
 // Evan Wallace's WebGL Water, MIT) run on the CPU so gameplay physics and the rendered surface read
 // from the *same* field. Border cells use a sponge layer so the sea is continuous (no tank walls).
 
-export const GRID = { nx: 96, nz: 186, dx: 14 / 96, cx: 0, cz: 1 };
+export const GRID = { nx: 160, nz: 320, dx: 14 / 96, cx: 0, cz: 1 };
 export const HX = (GRID.nx * GRID.dx) / 2;
 export const HZ = (GRID.nz * GRID.dx) / 2;
 export const OX = GRID.cx - HX;
@@ -24,12 +24,13 @@ export class Water {
   mask: Float32Array;
   damp: Float32Array;
   maskDirty = false;
+  revision = 0;
 
   constructor(src?: Water) {
     const n = this.nx * this.nz;
     if (src) {
       this.h = src.h.slice(); this.v = src.v.slice(); this.gx = src.gx.slice(); this.gz = src.gz.slice();
-      this.foam = src.foam.slice(); this.mask = src.mask.slice(); this.damp = src.damp; this.maskDirty = src.maskDirty;
+      this.foam = src.foam.slice(); this.mask = src.mask.slice(); this.damp = src.damp; this.maskDirty = src.maskDirty; this.revision = src.revision;
       return;
     }
     this.h = new Float32Array(n); this.v = new Float32Array(n); this.gx = new Float32Array(n);
@@ -46,6 +47,7 @@ export class Water {
   clone() { return new Water(this); }
 
   step() {
+    this.revision++;
     const { nx, nz, h, v, damp, mask, foam } = this;
     const md = this.maskDirty;
     for (let j = 1; j < nz - 1; j++) {
@@ -85,6 +87,7 @@ export class Water {
 
   /** Gaussian height bump (positive = crest, negative = crater). */
   bump(x: number, z: number, amp: number, sig: number) {
+    this.revision++;
     const { nx, nz, dx } = this;
     const fx = (x - OX) / dx, fz = (z - OZ) / dx;
     const rad = Math.ceil((sig * 3) / dx);

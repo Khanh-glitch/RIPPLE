@@ -61,13 +61,13 @@ for(const [label,touch] of [['webgl2',false],['canvas2d',true]]){
       if(kind===window.kind){
         const p=isGl?r.project(x,z):{x,y};
         const inAir=!!r.recordAir;
-        record.push({n:frameId,inAir,kind,x:p.x,y:p.y,r:sz,yaw,
+        record.push({n:frameId,inAir,kind,x:p.x,y:p.y,r:sz,yaw,tilt:isGl?Array.from(r.gl.getUniform(r.mp,r.drawU('uTilt'))):null,
           anchor:inAir?r.recordAir.p:null,lift:inAir?r.recordAir.lift:null});
       }
       return nativeDraw.apply(this,args);
     };
     const air=r.airToy;
-    r.airToy=function(w,kind,x,z,lift,yaw,t){r.recordAir={p:r.project(x,z),lift};try{return air.call(this,w,kind,x,z,lift,yaw,t)}finally{r.recordAir=null}};
+    r.airToy=function(w,kind,x,z,lift,yaw,t,pose){r.recordAir={p:r.project(x,z),lift};try{return air.call(this,w,kind,x,z,lift,yaw,t,pose)}finally{r.recordAir=null}};
     w.ev=function(name,x,z,info){if(name==='land'&&info.kind===window.kind)lands.push({n:frameId,x,z,screen:r.project(x,z)});return ev.call(this,name,x,z,info)};
     paint();
   });
@@ -91,13 +91,14 @@ for(const [label,touch] of [['webgl2',false],['canvas2d',true]]){
     await input('move',coords.target);
     await page.waitForFunction(p=>{
        const drag=document.querySelector('.drag-preview'),b=drag.querySelector('.drag-target').getBoundingClientRect();
-       return !drag.hidden&&drag.dataset.valid==='true'&&Math.round(b.x+b.width/2)===p.x&&Math.round(b.y+b.height/2)===p.y;
+       return !drag.hidden&&drag.dataset.valid==='true'&&Math.hypot(b.x+b.width/2-p.x,b.y+b.height/2-p.y)>5;
     },coords.target,{polling:20,timeout:5000});
     await page.evaluate(()=>{paint();paint();paint()});
     const held=await page.evaluate(()=>record.at(-1));
     const priorYaw=await page.evaluate(()=>record.at(-2).yaw);
     assert(held.inAir&&held.lift>=35&&Math.abs(priorYaw-held.yaw)>1e-4,JSON.stringify(held));
     if(!edge)await page.locator('#shell').screenshot({path:file(label+'-01-held.png')});
+    if(!edge)await input('move',{x:coords.target.x+8,y:coords.target.y+6});
     await input('end');
     await page.waitForFunction(kind=>window.__ripple.world().actions.at(-1)?.k===kind,kind,{polling:20,timeout:5000});
     await page.evaluate(()=>paint());
@@ -115,9 +116,12 @@ for(const [label,touch] of [['webgl2',false],['canvas2d',true]]){
     });
     assert(t.land);
     const inAir=t.record.filter(f=>f.inAir&&f.n>=release.n);
-    assert(inAir.length>=13&&inAir.every((f,i)=>close(f.x,release.x)&&close(f.r,release.r)&&(!i||f.y>=inAir[i-1].y-1e-6)));
+    assert(inAir.length>=13&&inAir.every((f,i)=>close(f.x,release.x)&&f.r<=release.r+1e-6&&(!i||(f.r<=inAir[i-1].r+1e-6&&f.y>=inAir[i-1].y-1e-6))));
+    assert(mid.r<release.r,'falling toy should shrink toward water');
+    if(label==='webgl2')assert(Math.abs(held.tilt[0])>.1&&Math.abs(mid.tilt[0]-held.tilt[0])>.01,'real mesh pitch should change during the fall');
     const last=inAir.at(-1),contact=t.record.find(f=>!f.inAir&&f.n>=t.land.n);
-    assert(contact&&Math.hypot(contact.x-t.land.screen.x,contact.y-t.land.screen.y)<.01&&close(last.yaw,contact.yaw),JSON.stringify({last,contact,land:t.land}));
+    assert(contact&&contact.r<release.r*.6,'landed toy should be smaller than held toy');
+    assert(contact&&Math.hypot(contact.x-t.land.screen.x,contact.y-t.land.screen.y)<.01&&Math.abs(last.yaw-contact.yaw)<.12,JSON.stringify({last,contact,land:t.land}));
     assert(close(t.land.screen.x,release.anchor.x)&&close(t.land.screen.y,release.anchor.y));
     assert(t.land.screen.y-last.y>=0&&t.land.screen.y-last.y<15);
     assert.equal(t.actions.length,edge?2:1);
