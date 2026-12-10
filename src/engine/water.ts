@@ -71,7 +71,7 @@ export class Water {
         let vv = (v[k] + (avg - h[k]) * K) * damp[k];
         if (md) vv *= 1 - mask[k];
         v[k] = vv;
-        let f = foam[k] * 0.986;
+        let f = foam[k] * 0.991;
         const a = (vv < 0 ? -vv : vv) - 0.014;
         if (a * 9 > f) f = a * 9 > 1 ? 1 : a * 9;
         foam[k] = f;
@@ -148,6 +148,62 @@ export class Water {
           this.maskDirty = true;
         }
       }
+  }
+
+  /** Flat-topped smooth disc displacement: models the volume a floating body pushes aside. */
+  disc(x: number, z: number, r: number, amp: number) {
+    this.revision++;
+    const { nx, nz, dx } = this;
+    const fx = (x - OX) / dx,
+      fz = (z - OZ) / dx;
+    const rad = Math.ceil((r * 1.7) / dx);
+    for (let j = Math.max(1, Math.floor(fz) - rad); j <= Math.min(nz - 2, Math.ceil(fz) + rad); j++)
+      for (let i = Math.max(1, Math.floor(fx) - rad); i <= Math.min(nx - 2, Math.ceil(fx) + rad); i++) {
+        const d = Math.hypot((i - fx) * dx, (j - fz) * dx) / r;
+        const w = 1 / (1 + Math.pow(d, 4)) ;
+        if (w > 0.01) this.h[j * nx + i] += amp * w * w;
+      }
+  }
+  /** Impact crater with a raised rim: depth > 0 digs, rim pushes water outward (momentum-conserving shape). */
+  crater(x: number, z: number, r: number, depth: number) {
+    this.revision++;
+    const { nx, nz, dx } = this;
+    const fx = (x - OX) / dx,
+      fz = (z - OZ) / dx;
+    const R = r * 2.8;
+    const rad = Math.ceil(R / dx);
+    for (let j = Math.max(1, Math.floor(fz) - rad); j <= Math.min(nz - 2, Math.ceil(fz) + rad); j++)
+      for (let i = Math.max(1, Math.floor(fx) - rad); i <= Math.min(nx - 2, Math.ceil(fx) + rad); i++) {
+        const d = Math.hypot((i - fx) * dx, (j - fz) * dx) / r;
+        // mexican-hat profile: negative core, positive rim, zero net volume
+        const q = d * d;
+        const hat = (1 - q * 0.5) * Math.exp(-q * 0.5);
+        if (Math.abs(hat) > 0.002) this.h[j * nx + i] -= depth * hat;
+      }
+  }
+  /** Inject surface foam (splash whitewater) that then decays. */
+  addFoam(x: number, z: number, r: number, amt: number) {
+    const { nx, nz, dx } = this;
+    const fx = (x - OX) / dx,
+      fz = (z - OZ) / dx;
+    const rad = Math.ceil(r / dx);
+    for (let j = Math.max(1, Math.floor(fz) - rad); j <= Math.min(nz - 2, Math.ceil(fz) + rad); j++)
+      for (let i = Math.max(1, Math.floor(fx) - rad); i <= Math.min(nx - 2, Math.ceil(fx) + rad); i++) {
+        const d = Math.hypot((i - fx) * dx, (j - fz) * dx) / r;
+        if (d < 1) {
+          const k = j * nx + i;
+          this.foam[k] = Math.min(1, this.foam[k] + amt * (1 - d * d));
+        }
+      }
+  }
+  /** Mean surface height + local slope at a point. */
+  surface(x: number, z: number) {
+    return {
+      h: this.sample(this.h, x, z),
+      gx: this.sample(this.gx, x, z),
+      gz: this.sample(this.gz, x, z),
+      v: this.sample(this.v, x, z),
+    };
   }
 
   sample(arr: Float32Array, x: number, z: number) {

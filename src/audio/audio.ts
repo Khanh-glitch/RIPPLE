@@ -49,19 +49,12 @@ class AudioEngine {
 
   init() {
     if (this.ctx) {
-      this.resume();
+      if (this.ctx.state === "suspended")
+        void this.ctx.resume().catch(() => {});
       return;
     }
     const AC = window.AudioContext || (window as any).webkitAudioContext;
     if (!AC) return;
-    // Safari otherwise treats Web Audio as ambient audio on the silent switch.
-    // Feature detection keeps this optional on browsers without AudioSession.
-    try {
-      const session = (navigator as any).audioSession;
-      if (session) session.type = "playback";
-    } catch {
-      // AudioContext still works when session configuration is unavailable.
-    }
     const c = (this.ctx = new AC());
     this.master = c.createGain();
     this.master.gain.value = 0.9;
@@ -81,23 +74,8 @@ class AudioEngine {
     this.music.connect(this.master);
     this.ambient = true;
     this.nextNote = c.currentTime + 1;
-    // Do this synchronously in the input handler, before decoding any samples.
-    this.resume();
     window.setInterval(() => this.musicTick(), 400);
     this.ready = this.loadSamples(c);
-  }
-  resume() {
-    const c = this.ctx;
-    if (!c || (this.sfxVol <= 0 && this.musicVol <= 0)) return;
-    if (c.state === "running" || c.state === "closed") return;
-    // iOS also reports "interrupted" after switching apps or locking the phone.
-    // Retry from each gesture: a previous non-gesture resume may stay pending.
-    void c.resume().catch(() => {});
-    const prime = c.createBufferSource();
-    prime.buffer = c.createBuffer(1, 1, c.sampleRate);
-    prime.connect(c.destination);
-    prime.onended = () => prime.disconnect();
-    prime.start();
   }
   setVolumes(s: number, m: number) {
     this.sfxVol = s;

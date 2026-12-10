@@ -1,0 +1,1190 @@
+// RIPPLE world v3 — deterministic fixed-step simulation.
+// Every object is a real 3D body: it is released from a hand at height, flies ballistically (gravity + drag + inherited
+// throw velocity), hits the heightfield with an impact whose energy digs a crater, throws a rim wave and a delayed
+// Worthington jet, then floats on a buoyancy spring that is coupled back into the water.
+import {
+  BUOY_RADIUS,
+  buoyPoints,
+  COMBO_WINDOW,
+  DT,
+  OBJECTS,
+  TOOL_RULES,
+  R1,
+  comboBonus,
+  holeRadius,
+  massOf,
+  radiusOf,
+  scoreOf,
+  zoneSd,
+  type Cond,
+  type LevelDef,
+  type ObjKind,
+} from "./defs";
+import { HX, HZ, GRID, Water } from "./water";
+
+export const TAP_A = 0.55;
+export const TAP_S = 0.3;
+export const TUNE = { G: 12, GD: 90 };
+export const GRAV = 30; // world units / s² (1 unit ≈ 10 cm, scaled up for game feel)
+export const HAND_Y = 3.2; // default release height of a held toy
+export const THROW_MAX = 2.6; // max horizontal speed inherited from the hand
+const DRAG1 = 0.9,
+  DRAG2 = 0.28;
+const VMAX = 6;
+const MERGE_COOL = 0.2;
+const SINK_T = 0.85;
+const GRACE = 6;
+const SETTLE_MAX = 5;
+
+// Per-kind flight / flotation properties.
+export const PHYS: Record<ObjKind | "ball", { mass: number; air: number; splash: number; width: number; buoy: number; damp: number }> = {
+  pebble: { mass: 3.2, air: 0.08, splash: 0.3, width: 0.24, buoy: 0, damp: 0 },
+  bowling: { mass: 12, air: 0.04, splash: 0.95, width: 0.8, buoy: 0, damp: 0 },
+  duck: { mass: 0.8, air: 0.75, splash: 0.2, width: 0.34, buoy: 70, damp: 4.2 },
+  sponge: { mass: 1.2, air: 0.5, splash: 0.22, width: 0.36, buoy: 55, damp: 6.5 },
+  bomb: { mass: 0.7, air: 1.5, splash: 0.2, width: 0.28, buoy: 85, damp: 3.4 },
+  fish: { mass: 1.1, air: 0.35, splash: 0.2, width: 0.28, buoy: 75, damp: 4 },
+  frog: { mass: 0.9, air: 0.35, splash: 0.2, width: 0.28, buoy: 75, damp: 4 },
+  ball: { mass: 1, air: 0.25, splash: 0.16, width: 0.3, buoy: 80, damp: 3.2 },
+};
+
+export type BodyKind = "ball" | "duck" | "sponge" | "bomb" | "fish" | "frog";
+export interface Body {
+  id: number;
+  kind: BodyKind;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  r: number;
+  m: number;
+  sf: number;
+  color: number;
+  tier: number;
+  assisted: Partial<Record<ObjKind, number>>;
+  cool: number;
+  sink: number;
+  sinkHole: number;
+  sinkOk: boolean;
+  sa: number; // spiral start angle
+  sr: number; // spiral start radius
+  dead: boolean;
+  age: number;
+  life: number;
+  fuse: number;
+  hx: number;
+  hz: number;
+  anchored: boolean;
+  stored: number;
+  release: number;
+  goalX: number;
+  goalZ: number;
+  targetId: number;
+  hops: number;
+  st: number;
+  air: boolean; // frog mid-hop
+  sx: number;
+  sz: number;
+  tx: number;
+  tz: number;
+  // vertical float state (relative to the local water surface)
+  y: number;
+  vy: number;
+  yaw: number;
+  wy: number;
+  hurt: number; // impact flash timer (visual)
+}
+export interface ToolField {
+  kind: "bowling";
+  x: number;
+  z: number;
+  age: number;
+  burst: boolean;
+}
+/** Anything in flight: toys thrown by the player and level balls dropping in. */
+export interface Air {
+  id: number;
+  kind: ObjKind | "ball";
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  yaw: number;
+  wy: number;
+  t: number;
+  delay: number;
+  color: number;
+  tier: number;
+  r: number;
+  intro: boolean;
+}
+export interface Hole {
+  x: number;
+  z: number;
+  c: number;
+  t: number;
+  R: number;
+}
+export interface Ev {
+  e: string;
+  x: number;
+  z: number;
+  [k: string]: any;
+}
+export interface Stats {
+  used: Partial<Record<ObjKind, number>>;
+  assists: Partial<Record<ObjKind, number>>;
+  captured: number;
+  lost: number;
+  wrong: number;
+  merges: number;
+  swaps: number;
+  maxTier: number;
+  maxCombo: number;
+  spent: number;
+  earned: number;
+}
+export interface Result {
+  score: number;
+  stars: boolean[];
+  count: number;
+  pass: boolean;
+  stats: Stats;
+  coins: number;
+  timeLeft: number;
+}
+export interface DropOpts {
+  y?: number;
+  vx?: number;
+  vz?: number;
+  yaw?: number;
+  wy?: number;
+}
+
+function mk(id: number, kind: BodyKind, x: number, z: number, r: number, m: number, sf: number): Body {
+  return {
+    id, kind, x, z, vx: 0, vz: 0, r, m, sf, color: 0, tier: 1, assisted: {}, cool: 0, sink: 0, sinkHole: -1, sinkOk: false,
+    sa: 0, sr: 0, dead: false, age: 0, life: 0, fuse: 0, hx: 0, hz: 1, anchored: true, stored: 0, release: 0, goalX: x,
+    goalZ: z, targetId: 0, hops: 0, st: 0, air: false, sx: x, sz: z, tx: x, tz: z, y: 0, vy: 0, yaw: 0, wy: 0, hurt: 0,
+  };
+}
+
+/** Ballistic prediction shared by the UI reticle and the simulation (so the preview is exact). */
+export function predictLanding(kind: ObjKind | "ball", x: number, y: number, z: number, vx: number, vz: number) {
+  const k = PHYS[kind].air;
+  let vy = 0,
+    t = 0;
+  for (let i = 0; i < 240 && y > 0; i++) {
+    vy += -GRAV * DT - k * vy * DT;
+    vx -= k * 0.35 * vx * DT;
+    vz -= k * 0.35 * vz * DT;
+    x += vx * DT;
+    z += vz * DT;
+    y += vy * DT;
+    t += DT;
+  }
+  return { x, z, t, speed: -vy };
+}
+
+export class World {
+  lv!: LevelDef;
+  water!: Water;
+  bodies: Body[] = [];
+  buoys: { x: number; z: number }[] = [];
+  air: Air[] = [];
+  fields: ToolField[] = [];
+  jets: { t: number; x: number; z: number; amp: number; r: number; e: number }[] = [];
+  holes: Hole[] = [];
+  tick = 0;
+  time = 0;
+  settleT = 0;
+  graceT = 0;
+  endT = 0;
+  started = false;
+  phase: "run" | "settle" | "end" = "run";
+  score = 0;
+  coins = 0;
+  combo = 0;
+  lastCap = -99;
+  stats: Stats = {
+    used: {}, assists: {}, captured: 0, lost: 0, wrong: 0, merges: 0, swaps: 0, maxTier: 0, maxCombo: 0, spent: 0, earned: 0,
+  };
+  events: Ev[] = [];
+  contacts = new Set<number>();
+  nextId = 1;
+  sandbox = false;
+  result: Result | null = null;
+  adrift = 0;
+  private acc = 0;
+
+  constructor(lv?: LevelDef, sandbox = false, intro = true) {
+    if (!lv) return;
+    this.buoys = buoyPoints(lv.zone);
+    this.lv = lv;
+    this.sandbox = sandbox;
+    this.water = new Water();
+    this.coins = lv.budget;
+    this.holes = lv.holes.map((h) => ({ ...h, R: holeRadius(h.t) }));
+    // Balls are not simply "there": they fall in one after another from above the pond.
+    lv.balls.forEach((b, i) => {
+      if (!intro) return void this.addBall(b.x, b.z, b.c, b.t);
+      const h = 2.2 + ((i * 37) % 5) * 0.35;
+      this.air.push({
+        id: this.nextId++, kind: "ball", x: b.x, y: h, z: b.z, vx: 0, vy: 0, vz: 0, yaw: i * 1.7, wy: (i % 2 ? 1 : -1) * 2.5,
+        t: 0, delay: 0.25 + i * 0.16, color: b.c, tier: b.t, r: radiusOf(b.t), intro: true,
+      });
+    });
+  }
+
+  private ev(e: string, x: number, z: number, o: Record<string, any> = {}) {
+    this.events.push({ e, x, z, ...o });
+  }
+  get clock() {
+    return this.tick * DT;
+  }
+  get timeLeft() {
+    return Math.max(0, this.lv.time - this.time);
+  }
+  inZone(x: number, z: number) {
+    return zoneSd(this.lv.zone, x, z) <= 0;
+  }
+
+  addBall(x: number, z: number, c: number, t: number) {
+    const r = radiusOf(t);
+    const b = mk(this.nextId++, "ball", x, z, r, massOf(r), Math.pow(r / R1, 0.8));
+    b.color = c;
+    b.tier = t;
+    this.bodies.push(b);
+    return b;
+  }
+  aliveBalls() {
+    return this.bodies.filter((b) => b.kind === "ball" && !b.dead && !b.sink);
+  }
+  nearestBall(x: number, z: number) {
+    let best: Body | null = null,
+      bd = 1e9;
+    for (const b of this.bodies) {
+      if (b.kind !== "ball" || b.dead || b.sink) continue;
+      const d = Math.hypot(b.x - x, b.z - z);
+      if (d < bd) {
+        bd = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  // ---------- player actions ----------
+  canDrop(x: number, z: number) {
+    return (
+      this.phase === "run" &&
+      Number.isFinite(x) &&
+      Number.isFinite(z) &&
+      Math.abs(x - GRID.cx) <= HX - 0.2 &&
+      Math.abs(z - GRID.cz) <= HZ - 0.2
+    );
+  }
+  tap(x: number, z: number) {
+    if (!this.canDrop(x, z)) {
+      if (this.phase === "run") this.ev("badtap", x, z);
+      return false;
+    }
+    this.started = true;
+    this.water.bump(x, z, TAP_A, TAP_S);
+    this.water.addFoam(x, z, 0.2, 0.25);
+    this.ev("tap", x, z);
+    return true;
+  }
+  precisionTarget(x: number, z: number) {
+    return (
+      this.aliveBalls()
+        .filter((b) => Math.hypot(b.x - x, b.z - z) < b.r + TOOL_RULES.pebble.reach)
+        .sort(
+          (a, b) =>
+            Math.hypot(a.x - x, a.z - z) / (a.r + TOOL_RULES.pebble.reach) -
+              Math.hypot(b.x - x, b.z - z) / (b.r + TOOL_RULES.pebble.reach) || a.id - b.id,
+        )[0] || null
+    );
+  }
+  planTool(kind: ObjKind, x: number, z: number) {
+    const n = kind === "pebble" ? this.precisionTarget(x, z) : this.nearestBall(x, z),
+      dx = n ? n.x - x : 1,
+      dz = n ? n.z - z : 0,
+      d = Math.hypot(dx, dz);
+    const hx = d > 0.001 ? dx / d : 1,
+      hz = d > 0.001 ? dz / d : 0;
+    const target = kind === "pebble" && n && d > n.r + TOOL_RULES.pebble.reach ? null : n;
+    return { hx, hz, targetId: target?.id || 0, goalX: (n?.x ?? x) + hx * 1.2, goalZ: (n?.z ?? z) + hz * 1.2 };
+  }
+  pickTool(x: number, z: number) {
+    if (!Number.isFinite(x + z) || this.phase !== "run") return null;
+    return (
+      this.bodies
+        .filter((b) => b.kind !== "ball" && !b.dead && !b.sink && Math.hypot(b.x - x, b.z - z) < b.r + 0.18)
+        .sort((a, b) => Math.hypot(a.x - x, a.z - z) / a.r - Math.hypot(b.x - x, b.z - z) / b.r || a.id - b.id)[0] || null
+    );
+  }
+  use(x: number, z: number) {
+    const b = this.pickTool(x, z);
+    if (!b || !(b.kind === "duck" || b.kind === "sponge" || b.kind === "bomb")) return false;
+    this.started = true;
+    if (b.kind === "duck") {
+      b.anchored = !b.anchored;
+      b.m = b.anchored ? 8 : 1.8;
+      b.sf = b.anchored ? 6 : 1.7;
+      if (b.anchored) {
+        b.sx = b.x;
+        b.sz = b.z;
+      }
+      b.vy = b.anchored ? -1.6 : 1.2;
+      this.ev("anchor", b.x, b.z, { on: b.anchored, id: b.id });
+    }
+    if (b.kind === "bomb") b.fuse = 0;
+    if (b.kind === "sponge") {
+      if (b.stored >= TOOL_RULES.sponge.minimum && b.release <= 0) {
+        const charge = b.stored;
+        b.stored = 0;
+        b.release = TOOL_RULES.sponge.release;
+        this.water.bump(b.x, b.z, 0.18 + charge * 0.45, 0.4 + charge * 0.4);
+        this.water.addFoam(b.x, b.z, 0.8, 0.5 * charge);
+        b.vy = 2.4;
+        for (const ball of this.aliveBalls())
+          if (Math.hypot(ball.x - b.x, ball.z - b.z) < TOOL_RULES.sponge.radius) this.markAssist(ball, "sponge");
+        this.ev("squeeze", b.x, b.z, { charge, id: b.id });
+      } else this.ev("dry", b.x, b.z, { id: b.id });
+    }
+    return true;
+  }
+  aim(id: number, x: number, z: number) {
+    const b = this.bodies.find((b) => b.id === id && !b.dead && !b.sink && (b.kind === "fish" || b.kind === "frog"));
+    if (!b || !this.canDrop(x, z) || Math.hypot(x - b.x, z - b.z) < 0.15) return false;
+    this.started = true;
+    const d = Math.hypot(x - b.x, z - b.z);
+    b.hx = (x - b.x) / d;
+    b.hz = (z - b.z) / d;
+    b.targetId = 0;
+    b.goalX = x;
+    b.goalZ = z;
+    if (b.kind === "frog" && !b.air) b.st = Math.min(b.st, 0.1);
+    this.ev("aim", b.x, b.z, { kind: b.kind, tx: x, tz: z, id });
+    return true;
+  }
+  /** Release a toy from the player's hand: position, height and velocity are real; where it lands is physics. */
+  drop(kind: ObjKind, x: number, z: number, o: DropOpts = {}) {
+    const def = OBJECTS[kind];
+    if (!this.canDrop(x, z) || this.coins < def.cost || !this.lv.objects.includes(kind)) {
+      this.ev("badtap", x, z);
+      return false;
+    }
+    const y = o.y ?? HAND_Y;
+    const vx = o.vx ?? 0,
+      vz = o.vz ?? 0;
+    const land = predictLanding(kind, x, y, z, vx, vz);
+    if (!this.canDrop(land.x, land.z)) {
+      this.ev("badtap", x, z);
+      return false;
+    }
+    this.started = true;
+    this.coins -= def.cost;
+    this.stats.spent += def.cost;
+    this.air.push({
+      id: this.nextId++, kind, x, y, z, vx, vy: 0, vz, yaw: o.yaw ?? -0.4, wy: o.wy ?? (vx > 0 ? -2.2 : 2.2),
+      t: 0, delay: 0, color: 0, tier: 1, r: def.r || 0.3, intro: false,
+    });
+    this.ev("drop", x, z, { kind });
+    return true;
+  }
+  finish() {
+    if (this.phase === "run") {
+      this.phase = "settle";
+      this.settleT = 0;
+      this.ev("timeup", 0, 0, { early: true });
+    }
+  }
+
+  // ---------- simulation ----------
+  step() {
+    if (this.phase === "end") {
+      this.updateAir();
+      this.water.step();
+      return;
+    }
+    this.tick++;
+    if (this.phase === "run" && this.started && !this.sandbox) {
+      this.time += DT;
+      if (this.time >= this.lv.time) {
+        this.phase = "settle";
+        this.settleT = 0;
+        this.ev("timeup", 0, 0);
+      }
+    } else if (this.phase === "settle") this.settleT += DT;
+    this.water.clearMask();
+    this.updateAir();
+    this.updateJets();
+    this.updateObjects();
+    this.updateFields();
+    this.integrate();
+    this.floatVertical();
+    this.water.step();
+    this.collide();
+    this.collideBuoys();
+    this.captures();
+    this.cleanup();
+    if (!this.sandbox) this.checkEnd();
+  }
+
+  private markAssist(b: Body, kind: ObjKind) {
+    if (b.kind === "ball") b.assisted[kind] = this.tick + 60 * 8;
+  }
+
+  private updateAir() {
+    for (const a of this.air) {
+      if (a.delay > 0) {
+        a.delay -= DT;
+        continue;
+      }
+      a.t += DT;
+      const k = PHYS[a.kind].air;
+      a.vy += -GRAV * DT - k * a.vy * DT;
+      a.vx -= k * 0.35 * a.vx * DT;
+      a.vz -= k * 0.35 * a.vz * DT;
+      a.x += a.vx * DT;
+      a.z += a.vz * DT;
+      a.y += a.vy * DT;
+      a.yaw += a.wy * DT;
+    }
+    const done = this.air.filter((a) => a.delay <= 0 && a.y <= 0);
+    if (done.length) {
+      this.air = this.air.filter((a) => !done.includes(a));
+      for (const a of done) this.land(a);
+    }
+  }
+
+  /** Water entry: kinetic energy sets crater depth, rim wave, foam, spray and a delayed Worthington jet. */
+  private impact(x: number, z: number, kind: ObjKind | "ball", speed: number, id = 0) {
+    const P = PHYS[kind];
+    const energy = 0.5 * P.mass * speed * speed;
+    const s = speed / 10.5; // normalised against a default drop
+    const depth = P.splash * Math.pow(Math.max(0.25, s), 1.15) * (kind === "ball" ? 0.9 : 1);
+    this.water.crater(x, z, P.width, depth);
+    this.water.addFoam(x, z, P.width * 2.4, Math.min(1, 0.35 + s * 0.5));
+    // Worthington jet: cavity collapse focuses water upward ~ density-ratio-weighted fraction of the drop height.
+    const jetH = Math.min(1.6, ((speed * speed) / (2 * GRAV)) * (P.mass / (P.mass + 0.5)) * 0.5);
+    this.jets.push({ t: 0.09 + P.width * 0.3, x, z, amp: depth * 0.7, r: P.width * 0.55, e: jetH });
+    this.ev("splash", x, z, { kind, speed, energy, depth, r: P.width, jet: jetH, id });
+    // shove floating bodies under the spot, scaled by energy
+    for (const o of this.bodies) {
+      if (o.dead || o.sink || o.air) continue;
+      const dd = Math.hypot(o.x - x, o.z - z);
+      const reach = o.r + P.width * 1.2;
+      if (dd < reach && dd > 1e-4) {
+        const push = (Math.min(2.4, 0.28 * Math.sqrt(energy)) * (1 - dd / reach)) / Math.sqrt(o.sf);
+        o.vx += ((o.x - x) / dd) * push;
+        o.vz += ((o.z - z) / dd) * push;
+        o.vy -= push * 0.8;
+      }
+    }
+    return { energy, depth };
+  }
+
+  private updateJets() {
+    for (const j of this.jets) {
+      j.t -= DT;
+      if (j.t <= 0) {
+        this.water.bump(j.x, j.z, j.amp, j.r);
+        this.ev("jet", j.x, j.z, { h: j.e });
+      }
+    }
+    this.jets = this.jets.filter((j) => j.t > 0);
+  }
+
+  private land(a: Air) {
+    const { x, z } = a;
+    const speed = Math.max(0.5, -a.vy);
+    const kind = a.kind;
+    this.ev("land", x, z, { kind, speed, vx: a.vx, vz: a.vz });
+    if (kind === "ball") {
+      const b = this.addBall(x, z, a.color, a.tier);
+      b.yaw = a.yaw;
+      b.wy = a.wy * 0.4;
+      b.vy = -speed * 0.28;
+      b.y = -0.02;
+      b.vx = a.vx * 0.3;
+      b.vz = a.vz * 0.3;
+      this.impact(x, z, "ball", speed, b.id);
+      this.ev("spawn", x, z, { id: b.id, color: b.color, tier: b.tier });
+      return;
+    }
+    this.stats.used[kind] = (this.stats.used[kind] || 0) + 1;
+    const w = this.water;
+    switch (kind) {
+      case "pebble": {
+        this.impact(x, z, "pebble", speed, a.id);
+        const target = this.precisionTarget(x, z);
+        if (target && Math.hypot(target.x - x, target.z - z) < target.r + TOOL_RULES.pebble.reach) {
+          const dx = target.x - x,
+            dz = target.z - z,
+            d = Math.hypot(dx, dz),
+            nx = d > 0.001 ? dx / d : 1,
+            nz = d > 0.001 ? dz / d : 0;
+          const impulse = (TOOL_RULES.pebble.strike * Math.min(1.25, 0.55 + speed / 22)) / Math.sqrt(target.sf);
+          target.vx += nx * impulse + a.vx * 0.12;
+          target.vz += nz * impulse + a.vz * 0.12;
+          target.vy -= 1.2;
+          target.wy += (nx * a.vz - nz * a.vx) * 0.8 + 3 * (Math.random() - 0.5);
+          this.markAssist(target, "pebble");
+          this.ev("bonk", target.x, target.z, { id: target.id, sx: x, sz: z, s: impulse });
+        }
+        this.ev("sinkprop", x, z, { kind: "pebble", yaw: a.yaw, wy: a.wy, vx: a.vx, vz: a.vz });
+        break;
+      }
+      case "bowling":
+        this.impact(x, z, "bowling", speed, a.id);
+        w.bump(x, z, -0.55, 0.9);
+        this.fields.push({ kind: "bowling", x, z, age: 0, burst: false });
+        this.ev("sinkprop", x, z, { kind: "bowling", yaw: a.yaw, wy: a.wy * 0.3, vx: a.vx * 0.3, vz: a.vz * 0.3 });
+        break;
+      default: {
+        const d = OBJECTS[kind];
+        this.impact(x, z, kind, speed, a.id);
+        const plan = this.planTool(kind, x, z);
+        const bk: BodyKind = kind;
+        const sf = bk === "duck" ? 6 : bk === "sponge" ? 7 : bk === "bomb" ? 1.4 : 4;
+        const m = bk === "duck" || bk === "sponge" || bk === "fish" ? 8 : bk === "bomb" ? 1.2 : 2.5;
+        const b = mk(a.id, bk, x, z, d.r, m, sf);
+        b.yaw = a.yaw;
+        b.wy = a.wy * 0.5;
+        b.vy = -speed * 0.3;
+        b.y = -0.02;
+        b.vx = a.vx * 0.25;
+        b.vz = a.vz * 0.25;
+        if (bk === "bomb") b.fuse = TOOL_RULES.bomb.fuse;
+        if (bk === "sponge") b.life = TOOL_RULES.sponge.life;
+        if (bk === "fish" || bk === "frog") {
+          b.hx = plan.hx;
+          b.hz = plan.hz;
+          b.targetId = plan.targetId;
+          b.goalX = plan.goalX;
+          b.goalZ = plan.goalZ;
+          b.yaw = Math.atan2(plan.hx, plan.hz);
+        }
+        if (bk === "fish") b.life = TOOL_RULES.fish.life;
+        if (bk === "frog") {
+          b.st = 0.3;
+          b.hops = 0;
+        }
+        this.bodies.push(b);
+      }
+    }
+  }
+
+  private updateObjects() {
+    for (const b of this.bodies) {
+      if (b.dead) continue;
+      b.age += DT;
+      if (b.hurt > 0) b.hurt -= DT;
+      if (b.kind === "ball") continue;
+      if ((b.kind === "duck" && b.anchored) || b.kind === "sponge") {
+        const rule = TOOL_RULES[b.kind];
+        b.vx += ((b.sx - b.x) * rule.anchor - b.vx * rule.damping) * DT;
+        b.vz += ((b.sz - b.z) * rule.anchor - b.vz * rule.damping) * DT;
+      }
+      if (b.kind === "bomb") {
+        b.fuse -= DT;
+        if (b.fuse <= 0) this.detonate(b);
+      } else if (b.kind === "sponge") {
+        b.life -= DT;
+        b.release = Math.max(0, b.release - DT);
+        if (b.release <= 0) {
+          let absorbed = 0;
+          for (const [dx, dz] of [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]])
+            absorbed +=
+              Math.abs(this.water.sample(this.water.v, b.x + dx, b.z + dz)) * 60 +
+              Math.abs(this.water.sample(this.water.h, b.x + dx, b.z + dz));
+          b.stored = Math.min(TOOL_RULES.sponge.capacity, b.stored + (absorbed / 5) * DT * TOOL_RULES.sponge.refill);
+          this.water.absorb(b.x, b.z, TOOL_RULES.sponge.radius, TOOL_RULES.sponge.absorb);
+          for (const o of this.aliveBalls()) {
+            const distance = Math.hypot(o.x - b.x, o.z - b.z);
+            if (distance >= TOOL_RULES.sponge.radius) continue;
+            const weight = 1 - distance / TOOL_RULES.sponge.radius,
+              brake = Math.exp(-DT * TOOL_RULES.sponge.brake * weight * weight);
+            o.vx *= brake;
+            o.vz *= brake;
+            this.markAssist(o, "sponge");
+          }
+        }
+        if (b.life <= 0) {
+          b.dead = true;
+          this.ev("vanish", b.x, b.z, { kind: "sponge", id: b.id });
+        }
+      } else if (b.kind === "fish") this.updateFish(b);
+      else if (b.kind === "frog") this.updateFrog(b);
+    }
+  }
+
+  private detonate(b: Body) {
+    const surfaceY = this.water.sample(this.water.h, b.x, b.z);
+    this.water.crater(b.x, b.z, 0.8, 0.55);
+    this.water.bump(b.x, b.z, 0.35, 0.7);
+    this.water.addFoam(b.x, b.z, 2.2, 1);
+    this.radialKick(b.x, b.z, TOOL_RULES.bomb.radius, TOOL_RULES.bomb.blast, "bomb", b.id);
+    for (const other of this.bodies)
+      if (other !== b && !other.dead && other.kind === "bomb" && Math.hypot(other.x - b.x, other.z - b.z) < TOOL_RULES.bomb.radius) {
+        const oldFuse = other.fuse;
+        other.fuse = Math.min(other.fuse, TOOL_RULES.bomb.chain);
+        this.ev("prime", other.x, other.z, { id: other.id, source: b.id, sx: b.x, sz: b.z, oldFuse, delay: other.fuse });
+      }
+    this.ev("explode", b.x, b.z, { id: b.id, surfaceY });
+    b.dead = true;
+  }
+
+  private updateFish(b: Body) {
+    b.life -= DT;
+    const ahead = (o: Body) => {
+      const dx = o.x - b.x,
+        dz = o.z - b.z;
+      return o.kind === "ball" && !o.dead && !o.sink && dx * b.hx + dz * b.hz > -0.1 && Math.abs(dx * b.hz - dz * b.hx) < 1.1;
+    };
+    let target = this.bodies.find((o) => o.id === b.targetId && ahead(o));
+    if (!target) {
+      target = this.aliveBalls()
+        .filter(ahead)
+        .filter((o) => Math.hypot(o.x - b.x, o.z - b.z) < 3.5)
+        .sort((a, c) => Math.hypot(a.x - b.x, a.z - b.z) - Math.hypot(c.x - b.x, c.z - b.z))[0];
+      b.targetId = target?.id || 0;
+    }
+    const rule = TOOL_RULES.fish;
+    let desiredX = b.hx * rule.speed,
+      desiredZ = b.hz * rule.speed;
+    if (target) {
+      const reach = b.r + target.r - 0.04;
+      desiredX += (target.x - b.hx * reach - b.x) * rule.steering;
+      desiredZ += (target.z - b.hz * reach - b.z) * rule.steering;
+      const d = Math.hypot(target.x - b.x, target.z - b.z);
+      if (d < b.r + target.r + rule.reach && (target.x - b.x) * b.hx + (target.z - b.z) * b.hz > -0.1) {
+        const forward = target.vx * b.hx + target.vz * b.hz;
+        const push = Math.max(0, rule.speed - forward) * (1 - Math.exp((-DT * rule.motor) / Math.sqrt(target.sf)));
+        target.vx += b.hx * push;
+        target.vz += b.hz * push;
+        this.markAssist(target, "fish");
+      }
+    }
+    const speed = Math.hypot(desiredX, desiredZ),
+      limit = Math.min(1, 3.8 / (speed || 1));
+    b.vx = desiredX * limit;
+    b.vz = desiredZ * limit;
+    // the fish body turns toward its heading at a limited rate (it has to swim round, not snap)
+    const want = Math.atan2(b.hx, b.hz);
+    let dy = want - b.yaw;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    b.yaw += dy * Math.min(1, DT * 9);
+    if (b.life <= 0) {
+      b.dead = true;
+      this.ev("vanish", b.x, b.z, { kind: "fish", id: b.id });
+    }
+  }
+
+  private updateFrog(b: Body) {
+    if (b.air) {
+      b.st += DT;
+      const p = Math.min(1, b.st / 0.5);
+      b.x = b.sx + (b.tx - b.sx) * p;
+      b.z = b.sz + (b.tz - b.sz) * p;
+      b.y = Math.sin(p * Math.PI) * 0.95;
+      if (p >= 1) {
+        b.air = false;
+        b.st = 0.4;
+        b.hops++;
+        b.y = 0;
+        b.vy = -3.2;
+        this.impact(b.x, b.z, "frog", 7.5, b.id);
+        this.water.bump(b.x, b.z, TOOL_RULES.frog.wave, 0.38);
+        this.radialKick(b.x, b.z, TOOL_RULES.frog.reach, TOOL_RULES.frog.kick, "frog", b.id);
+        this.ev("hop", b.x, b.z, { id: b.id, n: b.hops });
+      }
+    } else {
+      b.st -= DT;
+      if (b.st <= 0) {
+        if (b.hops >= TOOL_RULES.frog.hops) {
+          b.dead = true;
+          this.ev("vanish", b.x, b.z, { kind: "frog", id: b.id });
+          return;
+        }
+        const dx = b.goalX - b.x,
+          dz = b.goalZ - b.z,
+          d = Math.hypot(dx, dz);
+        const step = Math.min(TOOL_RULES.frog.jump, d / Math.max(1, TOOL_RULES.frog.hops - b.hops)),
+          ux = d > 0.001 ? dx / d : b.hx,
+          uz = d > 0.001 ? dz / d : b.hz;
+        b.air = true;
+        b.st = 0;
+        b.sx = b.x;
+        b.sz = b.z;
+        b.tx = b.x + ux * step;
+        b.tz = b.z + uz * step;
+        b.hx = ux;
+        b.hz = uz;
+        b.yaw = Math.atan2(ux, uz);
+        this.ev("jump", b.x, b.z, { id: b.id });
+      }
+    }
+  }
+
+  private radialKick(x: number, z: number, radius: number, power: number, kind: ObjKind, source = 0) {
+    for (const o of this.bodies) {
+      if (o.id === source || o.dead || o.sink || o.air || (kind !== "bomb" && o.kind !== "ball")) continue;
+      const dx = o.x - x,
+        dz = o.z - z,
+        d = Math.hypot(dx, dz);
+      if (d >= radius) continue;
+      const speed = (power * (1 - d / radius)) / Math.sqrt(o.sf),
+        nx = d > 0.0001 ? dx / d : 1,
+        nz = d > 0.0001 ? dz / d : 0;
+      o.vx += nx * speed;
+      o.vz += nz * speed;
+      o.vy += speed * 0.35; // blast lifts the object off the surface a little
+      o.wy += (Math.random() - 0.5) * speed * 1.2;
+      this.markAssist(o, kind);
+      if (o.kind === "ball") this.ev("toolforce", o.x, o.z, { id: o.id, kind, sx: x, sz: z, ix: nx * speed, iz: nz * speed });
+    }
+  }
+
+  private updateFields() {
+    const rule = TOOL_RULES.bowling;
+    for (const field of this.fields) {
+      field.age += DT;
+      if (!field.burst && field.age >= rule.gather) {
+        field.burst = true;
+        this.water.bump(field.x, field.z, rule.rebound, 0.85);
+        this.water.addFoam(field.x, field.z, 1.2, 0.6);
+        this.jets.push({ t: 0.02, x: field.x, z: field.z, amp: 0.12, r: 0.5, e: 0.9 });
+        this.ev("rebound", field.x, field.z);
+      }
+      if (!field.burst) this.water.absorb(field.x, field.z, rule.radius, 0.04);
+      if (!field.burst)
+        for (const b of this.aliveBalls()) {
+          const dx = field.x - b.x,
+            dz = field.z - b.z,
+            d = Math.hypot(dx, dz);
+          if (d >= rule.radius || d < 0.001) continue;
+          const force = (rule.pull * (1 - d / rule.radius) * DT) / Math.sqrt(b.sf),
+            drag = Math.exp(-DT * 2.2);
+          b.vx = b.vx * drag + (dx / d) * force;
+          b.vz = b.vz * drag + (dz / d) * force;
+          this.markAssist(b, "bowling");
+        }
+    }
+    this.fields = this.fields.filter((f) => f.age < rule.life);
+  }
+
+  private integrate() {
+    const w = this.water;
+    const mods = this.lv.mods;
+    for (const b of this.bodies) {
+      if (b.dead) continue;
+      if (b.cool > 0) b.cool -= DT;
+      b.yaw += b.wy * DT;
+      b.wy *= Math.exp(-DT * 1.4);
+      if (b.sink > 0) {
+        // whirlpool capture: spiral inward while sinking
+        b.sink += DT / SINK_T;
+        const h = this.holes[b.sinkHole];
+        const s = Math.min(1, b.sink);
+        const rr = b.sr * Math.pow(1 - s, 1.6);
+        const ang = b.sa + s * s * 7.5 + s * 1.5;
+        b.x = h.x + Math.cos(ang) * rr;
+        b.z = h.z + Math.sin(ang) * rr;
+        b.vx = b.vz = 0;
+        b.yaw += 6 * DT;
+        continue;
+      }
+      if (b.air) continue;
+      if (b.kind !== "fish" && b.kind !== "frog") {
+        const r = b.r * 0.6;
+        const smp = (a: Float32Array) =>
+          w.sample(a, b.x, b.z) * 0.4 +
+          (w.sample(a, b.x + r, b.z) + w.sample(a, b.x - r, b.z) + w.sample(a, b.x, b.z + r) + w.sample(a, b.x, b.z - r)) * 0.15;
+        const gx = smp(w.gx),
+          gz = smp(w.gz),
+          vh = smp(w.v) * 60;
+        const lim = (a: number) => 30 * Math.tanh(a / 30);
+        const kx = lim(TUNE.G * gx + TUNE.GD * vh * gx),
+          kz = lim(TUNE.G * gz + TUNE.GD * vh * gz);
+        b.vx -= (kx * DT) / b.sf;
+        b.vz -= (kz * DT) / b.sf;
+        // a body also gets swung round by the local wave shear
+        b.wy += (gx * b.vz - gz * b.vx) * 0.02;
+        if (mods)
+          for (const m of mods) {
+            b.vx += (m.x * DT) / b.sf;
+            b.vz += (m.z * DT) / b.sf;
+          }
+        if (b.kind === "ball") {
+          for (const h of this.holes) {
+            if (b.tier > h.t) continue;
+            const dx = h.x - b.x,
+              dz = h.z - b.z,
+              d = Math.hypot(dx, dz);
+            if (d < h.R && d > 1e-4) {
+              const k = 2.2 * (1 - d / h.R);
+              b.vx += (dx / d) * k * DT * 6;
+              b.vz += (dz / d) * k * DT * 6;
+              // gentle circulation around the whirlpool
+              b.vx += (-dz / d) * k * DT * 2.2;
+              b.vz += (dx / d) * k * DT * 2.2;
+            }
+          }
+        }
+        const sp = Math.hypot(b.vx, b.vz);
+        const f = Math.exp(-((DRAG1 + DRAG2 * sp) / Math.sqrt(Math.max(0.6, b.r / R1))) * DT);
+        b.vx *= f;
+        b.vz *= f;
+        if (sp > VMAX) {
+          b.vx *= VMAX / sp;
+          b.vz *= VMAX / sp;
+        }
+      }
+      if (b.kind !== "frog") {
+        b.x += b.vx * DT;
+        b.z += b.vz * DT;
+      }
+      // two-way coupling: a moving body shoves water ahead and leaves a trough behind
+      const sp = Math.hypot(b.vx, b.vz);
+      if (sp > 0.4 && b.kind !== "sponge") {
+        const ux = b.vx / sp,
+          uz = b.vz / sp,
+          a = 0.0055 * Math.min(sp, 4) * b.r;
+        w.bump(b.x + ux * b.r * 0.7, b.z + uz * b.r * 0.7, a, 0.28);
+        w.bump(b.x - ux * b.r * 0.7, b.z - uz * b.r * 0.7, -a, 0.28);
+        if (sp > 2.4) w.addFoam(b.x - ux * b.r, b.z - uz * b.r, b.r * 0.9, 0.05 * sp);
+      }
+    }
+  }
+
+  /** Buoyancy spring: bodies bob after impact, and a bobbing body pumps the water in turn. */
+  private floatVertical() {
+    for (const b of this.bodies) {
+      if (b.dead || b.sink || (b.kind === "frog" && b.air)) continue;
+      const P = PHYS[b.kind];
+      if (b.y === 0 && b.vy === 0) continue;
+      b.vy += (-P.buoy * b.y - P.damp * b.vy) * DT;
+      b.y += b.vy * DT;
+      if (b.y > 0.22) b.vy -= GRAV * 0.5 * DT; // ejected above the surface: extra gravity
+      if (Math.abs(b.vy) > 0.5 && Math.abs(b.y) < 0.35) this.water.bump(b.x, b.z, -b.vy * DT * 0.3 * b.r, b.r * 0.9);
+      if (Math.abs(b.y) < 0.002 && Math.abs(b.vy) < 0.02) {
+        b.y = 0;
+        b.vy = 0;
+      }
+    }
+  }
+
+  private collide() {
+    const bs = this.bodies;
+    const spawn: Body[] = [];
+    for (const b of bs) {
+      if (b.dead || b.sink || b.kind !== "ball") continue;
+      for (const h of this.holes) {
+        if (b.tier <= h.t) continue;
+        const dx = b.x - h.x,
+          dz = b.z - h.z,
+          d = Math.hypot(dx, dz),
+          rs = b.r + h.R * 0.95;
+        if (d < rs) {
+          const nx = d > 1e-4 ? dx / d : 1,
+            nz = d > 1e-4 ? dz / d : 0;
+          b.x = h.x + nx * rs;
+          b.z = h.z + nz * rs;
+          const vn = b.vx * nx + b.vz * nz;
+          if (vn < 0) {
+            b.vx -= 1.45 * vn * nx;
+            b.vz -= 1.45 * vn * nz;
+            b.vy += -vn * 0.25;
+            if (vn < -0.8) this.ev("ring", b.x, b.z, { s: -vn });
+          }
+        }
+      }
+    }
+    for (let i = 0; i < bs.length; i++) {
+      const a = bs[i];
+      if (a.dead || a.sink || a.air) continue;
+      for (let j = i + 1; j < bs.length; j++) {
+        const b = bs[j];
+        if (b.dead || b.sink || b.air || a.dead) continue;
+        const key = a.id * 16384 + b.id;
+        const dx = b.x - a.x,
+          dz = b.z - a.z,
+          rs = a.r + b.r,
+          d2 = dx * dx + dz * dz;
+        if (d2 > (rs + 0.07) * (rs + 0.07)) {
+          this.contacts.delete(key);
+          continue;
+        }
+        const touch = d2 < (rs + 0.012) * (rs + 0.012);
+        let register = true;
+        if (touch && !this.contacts.has(key) && a.kind === "ball" && b.kind === "ball") {
+          if (a.color === b.color && a.tier === b.tier) {
+            if (a.cool <= 0 && b.cool <= 0) {
+              this.merge(a, b, spawn);
+              continue;
+            }
+            register = false;
+          } else if (a.color !== b.color) {
+            const c = a.color;
+            a.color = b.color;
+            b.color = c;
+            this.stats.swaps++;
+            a.hurt = b.hurt = 0.35;
+            this.ev("swap", (a.x + b.x) / 2, (a.z + b.z) / 2, { a: a.id, b: b.id, ca: a.color, cb: b.color });
+            this.water.bump((a.x + b.x) / 2, (a.z + b.z) / 2, 0.1, 0.3);
+          }
+        }
+        if (d2 >= rs * rs) {
+          if (touch && register) this.contacts.add(key);
+          continue;
+        }
+        const d = Math.sqrt(d2) || 1e-6;
+        const nx = d > 1e-5 ? dx / d : 1,
+          nz = d > 1e-5 ? dz / d : 0;
+        const ia = 1 / a.m,
+          ib = 1 / b.m,
+          pen = rs - d,
+          isum = ia + ib;
+        a.x -= nx * pen * (ia / isum) * 0.85;
+        a.z -= nz * pen * (ia / isum) * 0.85;
+        b.x += nx * pen * (ib / isum) * 0.85;
+        b.z += nz * pen * (ib / isum) * 0.85;
+        const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
+        if (vn < 0) {
+          if (a.kind === "ball" && b.kind !== "ball") this.markAssist(a, b.kind);
+          if (b.kind === "ball" && a.kind !== "ball") this.markAssist(b, a.kind);
+          const restitution =
+            a.kind === "duck" || b.kind === "duck" ? TOOL_RULES.duck.restitution : a.kind === "fish" || b.kind === "fish" ? 0.08 : 0.55;
+          const j2 = (-(1 + restitution) * vn) / isum;
+          a.vx -= j2 * ia * nx;
+          a.vz -= j2 * ia * nz;
+          b.vx += j2 * ib * nx;
+          b.vz += j2 * ib * nz;
+          // tangential friction transfers spin (billiard-style english)
+          const tang = (b.vx - a.vx) * -nz + (b.vz - a.vz) * nx;
+          a.wy += ((tang * 0.9) * ib) / isum;
+          b.wy += ((tang * 0.9) * ia) / isum;
+          if (vn < -0.2) {
+            a.vy += Math.min(1.6, -vn * 0.3);
+            b.vy += Math.min(1.6, -vn * 0.3);
+          }
+          if (vn < -0.12 && ((a.kind === "duck" && b.kind === "ball") || (b.kind === "duck" && a.kind === "ball"))) {
+            const ball = a.kind === "ball" ? a : b,
+              duck = a.kind === "duck" ? a : b;
+            this.ev("bounce", ball.x, ball.z, { id: ball.id, source: duck.id, sx: duck.x, sz: duck.z, s: -vn });
+          }
+          if (vn < -0.7 && !this.contacts.has(key)) {
+            this.ev("hit", (a.x + b.x) / 2, (a.z + b.z) / 2, { s: -vn, a: a.id, b: b.id, ka: a.kind, kb: b.kind });
+            this.water.bump((a.x + b.x) / 2, (a.z + b.z) / 2, 0.035 * Math.min(-vn, 4), 0.25);
+            this.water.addFoam((a.x + b.x) / 2, (a.z + b.z) / 2, 0.35, Math.min(0.6, -vn * 0.1));
+          }
+        }
+        if (register) this.contacts.add(key);
+      }
+    }
+    for (const s of spawn) bs.push(s);
+  }
+
+  private collideBuoys() {
+    for (const b of this.bodies) {
+      if (b.dead || b.sink || b.kind !== "ball") continue;
+      for (let pass = 0; pass < 3; pass++)
+        for (let i = 0; i < this.buoys.length; i++) {
+          const p = this.buoys[i],
+            dx = b.x - p.x,
+            dz = b.z - p.z;
+          const d = Math.hypot(dx, dz),
+            reach = b.r + BUOY_RADIUS;
+          if (d >= reach) continue;
+          const nx = d > 1e-6 ? dx / d : -1,
+            nz = d > 1e-6 ? dz / d : 0;
+          b.x = p.x + nx * reach;
+          b.z = p.z + nz * reach;
+          const vn = b.vx * nx + b.vz * nz;
+          if (vn < 0) {
+            b.vx -= 1.5 * vn * nx;
+            b.vz -= 1.5 * vn * nz;
+            b.wy += (b.vx * -nz + b.vz * nx) * 0.4;
+            if (vn < -0.6) this.ev("buoyhit", p.x, p.z, { s: -vn, i });
+          }
+        }
+    }
+  }
+
+  private merge(a: Body, b: Body, spawn: Body[]) {
+    const m = a.m + b.m;
+    const x = (a.x * a.m + b.x * b.m) / m,
+      z = (a.z * a.m + b.z * b.m) / m;
+    const nt = a.tier + 1;
+    const r = radiusOf(nt);
+    a.dead = b.dead = true;
+    const n = mk(this.nextId++, "ball", x, z, r, massOf(r), Math.pow(r / R1, 0.8));
+    n.color = a.color;
+    n.tier = nt;
+    n.cool = MERGE_COOL;
+    n.vy = 3.4; // the merged ball pops out of the surface and settles back
+    n.y = 0.001;
+    n.wy = (a.wy + b.wy) * 0.5 + 3;
+    for (const k of Object.keys(OBJECTS) as ObjKind[]) {
+      const expiry = Math.max(a.assisted[k] || 0, b.assisted[k] || 0);
+      if (expiry) n.assisted[k] = expiry;
+    }
+    n.vx = ((a.vx * a.m + b.vx * b.m) / m) * 0.85;
+    n.vz = ((a.vz * a.m + b.vz * b.m) / m) * 0.85;
+    spawn.push(n);
+    this.stats.merges++;
+    this.water.bump(x, z, 0.16 + 0.05 * nt, 0.36);
+    this.water.addFoam(x, z, r * 1.8, 0.5);
+    this.ev("merge", x, z, { tier: nt, color: n.color, id: n.id, a: a.id, b: b.id, r });
+  }
+
+  private captures() {
+    for (const b of this.bodies) {
+      if (b.dead || b.sink || b.kind !== "ball") continue;
+      for (let hi = 0; hi < this.holes.length; hi++) {
+        const h = this.holes[hi];
+        if (b.tier > h.t) continue;
+        if (Math.hypot(b.x - h.x, b.z - h.z) >= h.R * 0.8) continue;
+        b.sink = 1e-4;
+        b.sinkHole = hi;
+        b.sa = Math.atan2(b.z - h.z, b.x - h.x);
+        b.sr = Math.hypot(b.x - h.x, b.z - h.z);
+        this.water.bump(h.x, h.z, -0.14, 0.4);
+        if (b.color === h.c) {
+          const base = scoreOf(b.tier);
+          this.combo = this.clock - this.lastCap <= COMBO_WINDOW ? this.combo + 1 : 1;
+          this.lastCap = this.clock;
+          const bonus = comboBonus(base, this.combo);
+          this.score += base + bonus;
+          this.coins += b.tier;
+          this.stats.earned += b.tier;
+          this.stats.captured++;
+          for (const k of Object.keys(b.assisted) as ObjKind[])
+            if ((b.assisted[k] || 0) >= this.tick) this.stats.assists[k] = (this.stats.assists[k] || 0) + 1;
+          this.stats.maxTier = Math.max(this.stats.maxTier, b.tier);
+          this.stats.maxCombo = Math.max(this.stats.maxCombo, this.combo);
+          b.sinkOk = true;
+          this.ev("capture", h.x, h.z, { ok: true, color: b.color, tier: b.tier, pts: base + bonus, bonus, combo: this.combo, id: b.id, coins: b.tier, hole: hi });
+        } else {
+          this.stats.lost++;
+          this.stats.wrong++;
+          this.ev("capture", h.x, h.z, { ok: false, color: b.color, tier: b.tier, pts: 0, combo: this.combo, id: b.id, hole: hi });
+        }
+        break;
+      }
+    }
+  }
+
+  private cleanup() {
+    for (const b of this.bodies) {
+      if (b.dead) continue;
+      if (b.sink >= 1) {
+        b.dead = true;
+        continue;
+      }
+      if (b.kind === "ball" && !b.sink && (Math.abs(b.x) > HX + 0.4 || Math.abs(b.z - GRID.cz) > HZ + 0.4)) {
+        b.dead = true;
+        this.stats.lost++;
+        this.ev("drift", b.x, b.z, { id: b.id });
+      }
+    }
+    this.bodies = this.bodies.filter((b) => !b.dead);
+    if (this.combo > 0 && this.clock - this.lastCap > COMBO_WINDOW) {
+      this.combo = 0;
+      this.ev("combo0", 0, 0);
+    }
+  }
+
+  private busy() {
+    if (this.air.length || this.fields.length) return true;
+    for (const b of this.bodies) {
+      if (b.dead) continue;
+      if (b.kind === "bomb" || b.kind === "fish" || b.kind === "frog") return true;
+      if (b.kind === "ball" && (b.sink || b.cool > 0)) return true;
+    }
+    return false;
+  }
+
+  private checkEnd() {
+    if (this.phase === "end") return;
+    const alive = this.aliveBalls();
+    const busy = this.busy();
+    if (this.phase === "settle") {
+      const moving = alive.some((b) => Math.hypot(b.vx, b.vz) > 0.3 && this.inZone(b.x, b.z));
+      if (this.settleT >= SETTLE_MAX || (!busy && !moving)) this.end();
+      return;
+    }
+    if (!this.started) return;
+    if (alive.length === 0 && !busy) {
+      this.endT += DT;
+      if (this.endT > 0.9) this.end();
+      return;
+    }
+    this.endT = 0;
+    const inside = alive.some((b) => zoneSd(this.lv.zone, b.x, b.z) <= 0.1);
+    if (alive.length > 0 && !inside) {
+      this.graceT += DT;
+      this.adrift = Math.max(0, GRACE - this.graceT);
+      if (this.graceT > GRACE && !busy) this.end();
+    } else {
+      this.graceT = 0;
+      this.adrift = 0;
+    }
+  }
+
+  evalCond(c: Cond): boolean {
+    const s = this.stats;
+    switch (c.k) {
+      case "score": return this.score >= c.v;
+      case "tier": return s.maxTier >= c.v;
+      case "combo": return s.maxCombo >= c.v;
+      case "noloss": return s.lost === 0 && (this.phase !== "end" || this.aliveBalls().length === 0);
+      case "budget": return this.coins >= c.v;
+      case "merges": return s.merges >= c.v;
+      case "swaps": return s.swaps >= c.v;
+      case "time": return this.lv.time - this.time >= c.v;
+      case "clear": return this.aliveBalls().length === 0 && this.air.every((a) => a.kind !== "ball");
+      case "object": return (s.used[c.kind] || 0) >= c.v;
+      case "assist": return (s.assists[c.kind] || 0) >= c.v;
+    }
+  }
+
+  private end() {
+    this.phase = "end";
+    const st = this.lv.stars.map((cs) => cs.every((c) => this.evalCond(c)));
+    st[0] = st[0] && this.score >= this.lv.minScore;
+    st[1] = st[0] && st[1];
+    st[2] = st[1] && st[2];
+    const pass = st[0];
+    this.result = {
+      score: this.score,
+      stars: st,
+      count: pass ? st.filter(Boolean).length : 0,
+      pass,
+      stats: { ...this.stats, used: { ...this.stats.used }, assists: { ...this.stats.assists } },
+      coins: this.coins,
+      timeLeft: this.timeLeft,
+    };
+    this.ev("end", 0, 0, { pass });
+  }
+
+  /** Advance by wall-clock seconds using fixed ticks (frame-rate independent). */
+  advance(dt: number, pre?: () => void) {
+    this.acc += Math.min(dt, 0.1);
+    let n = 0;
+    while (this.acc >= DT && n < 4) {
+      pre?.();
+      this.step();
+      this.acc -= DT;
+      n++;
+    }
+    if (n >= 4) this.acc = 0;
+    return n;
+  }
+}

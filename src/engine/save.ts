@@ -18,7 +18,7 @@ export interface Save {
   seen: ObjKind[];
 }
 
-const KEY = "ripple.revision2.save.v1";
+const KEY = "ripple.revision3.save.v1";
 const defaults = (): Save => ({
   v: 1,
   levels: {},
