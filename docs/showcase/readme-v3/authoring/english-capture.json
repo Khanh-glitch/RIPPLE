@@ -1,0 +1,17 @@
+{
+  "runtime": "0a2ae6d3a929bf146604dc391d5fb95b5427e550",
+  "language": "en",
+  "covers": {
+    "wide": [
+      3200,
+      1200
+    ],
+    "compact": [
+      1800,
+      1000
+    ]
+  },
+  "phone": "Native 780 x 1688 capture of Stillwater level 9 inside a CSS phone mockup",
+  "background": "Native runtime water rendered without toys or buoys; no generated imagery",
+  "errors": []
+}

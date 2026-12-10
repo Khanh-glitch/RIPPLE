@@ -1,0 +1,16 @@
+{
+  "language": "English throughout README copy, alt text, raster headers, SVG labels, CTA and captured game UI",
+  "hero": {
+    "wide": [
+      3200,
+      1200
+    ],
+    "compact": [
+      1800,
+      1000
+    ],
+    "composition": "Approved RIPPLE logo on the left; CSS phone mockup containing native English gameplay on the right; original game water in the background"
+  },
+  "unchanged": "Runtime, simulation, approved logo and four toy motion demonstrations",
+  "validation": "Local desktop and mobile previews load all images with no overflow; native game capture has zero page errors"
+}

@@ -5,97 +5,97 @@
     "overflow": false,
     "images": [
       {
-        "alt": "Xem gameplay",
+        "alt": "Explore gameplay",
         "loaded": true,
         "current": "nav-gameplay.svg"
       },
       {
-        "alt": "Khám phá đồ chơi",
+        "alt": "Open the toybox",
         "loaded": true,
         "current": "nav-toybox.svg"
       },
       {
-        "alt": "Khám phá runtime",
+        "alt": "Inside the runtime",
         "loaded": true,
         "current": "nav-engineering.svg"
       },
       {
-        "alt": "RIPPLE / Stillwater Logo chữ của RIPPLE trên nền ả",
+        "alt": "RIPPLE logo beside a phone showing real Stillwater",
         "loaded": true,
-        "current": "cover-wide.webp"
+        "current": "cover-en-wide.webp"
       },
       {
-        "alt": "Chơi RIPPLE ngay trên trình duyệt",
+        "alt": "Play RIPPLE in your browser",
         "loaded": true,
         "current": "play.svg"
       },
       {
-        "alt": "01 / Sóng là cách bạn chơi",
+        "alt": "01 / Let the water lead",
         "loaded": true,
         "current": "heading-gameplay.webp"
       },
       {
-        "alt": "Gameplay thật: sóng đẩy hai bóng vàng ghép thành m",
+        "alt": "Real gameplay: waves merge two yellow balls and gu",
         "loaded": true,
         "current": "gameplay.webp"
       },
       {
-        "alt": "02 / Một khay, nhiều cách giải",
+        "alt": "02 / Small toys, big possibilities",
         "loaded": true,
         "current": "heading-toybox.webp"
       },
       {
-        "alt": "Cá thật trong runtime quẫy đuôi, bơi tới và đẩy qu",
+        "alt": "A fish flicks its tail, swims forward and pushes a",
         "loaded": true,
         "current": "fish.webp"
       },
       {
-        "alt": "Ếch co chân rồi nhảy dọc mặt nước, tạo xung sóng k",
+        "alt": "A frog folds its legs, leaps and sends a wave out ",
         "loaded": true,
         "current": "frog.webp"
       },
       {
-        "alt": "Ba quả bom thật kích nổ lần lượt, nước bắn lên và ",
+        "alt": "Three nearby bombs explode in sequence, splashing ",
         "loaded": true,
         "current": "chain.webp"
       },
       {
-        "alt": "Bowling rơi xuống gom bóng; bọt biển hấp thụ năng ",
+        "alt": "A bowling ball gathers nearby balls; a sponge abso",
         "loaded": true,
         "current": "gather.webp"
       },
       {
-        "alt": "03 / Hai cách nghịch nước",
+        "alt": "03 / Solve a pond or just play",
         "loaded": true,
         "current": "heading-worlds.webp"
       },
       {
-        "alt": "Ảnh chơi Stillwater thật với mục tiêu, lỗ màu và k",
+        "alt": "Stillwater level nine with its objectives, colored",
         "loaded": true,
         "current": "mode-stillwater.webp"
       },
       {
-        "alt": "Water Lab thật với khay đủ bảy món đồ chơi và các ",
+        "alt": "Water Lab with its full seven-toy tray and toys on",
         "loaded": true,
         "current": "mode-lab.webp"
       },
       {
-        "alt": "04 / Bên dưới mặt nước",
+        "alt": "04 / Under the surface",
         "loaded": true,
         "current": "heading-engineering.webp"
       },
       {
-        "alt": "Kiến trúc RIPPLE: chuột và chạm đưa lệnh vào World",
+        "alt": "RIPPLE architecture: mouse and touch feed a 60 Hz ",
         "loaded": true,
         "current": "runtime.svg"
       },
       {
-        "alt": "05 / Mang mặt hồ về máy",
+        "alt": "05 / Bring the pond home",
         "loaded": true,
         "current": "heading-run.webp"
       },
       {
-        "alt": "Biểu tượng R gợn sóng của RIPPLE",
+        "alt": "RIPPLE's wave-shaped R mark",
         "loaded": true,
         "current": "ripple-mark-128.png"
       }
@@ -107,97 +107,97 @@
     "overflow": false,
     "images": [
       {
-        "alt": "Xem gameplay",
+        "alt": "Explore gameplay",
         "loaded": true,
         "current": "nav-gameplay.svg"
       },
       {
-        "alt": "Khám phá đồ chơi",
+        "alt": "Open the toybox",
         "loaded": true,
         "current": "nav-toybox.svg"
       },
       {
-        "alt": "Khám phá runtime",
+        "alt": "Inside the runtime",
         "loaded": true,
         "current": "nav-engineering.svg"
       },
       {
-        "alt": "RIPPLE / Stillwater Logo chữ của RIPPLE trên nền ả",
+        "alt": "RIPPLE logo beside a phone showing real Stillwater",
         "loaded": true,
-        "current": "cover-compact.webp"
+        "current": "cover-en-compact.webp"
       },
       {
-        "alt": "Chơi RIPPLE ngay trên trình duyệt",
+        "alt": "Play RIPPLE in your browser",
         "loaded": true,
         "current": "play.svg"
       },
       {
-        "alt": "01 / Sóng là cách bạn chơi",
+        "alt": "01 / Let the water lead",
         "loaded": true,
         "current": "heading-gameplay-compact.webp"
       },
       {
-        "alt": "Gameplay thật: sóng đẩy hai bóng vàng ghép thành m",
+        "alt": "Real gameplay: waves merge two yellow balls and gu",
         "loaded": true,
         "current": "gameplay.webp"
       },
       {
-        "alt": "02 / Một khay, nhiều cách giải",
+        "alt": "02 / Small toys, big possibilities",
         "loaded": true,
         "current": "heading-toybox-compact.webp"
       },
       {
-        "alt": "Cá thật trong runtime quẫy đuôi, bơi tới và đẩy qu",
+        "alt": "A fish flicks its tail, swims forward and pushes a",
         "loaded": true,
         "current": "fish.webp"
       },
       {
-        "alt": "Ếch co chân rồi nhảy dọc mặt nước, tạo xung sóng k",
+        "alt": "A frog folds its legs, leaps and sends a wave out ",
         "loaded": true,
         "current": "frog.webp"
       },
       {
-        "alt": "Ba quả bom thật kích nổ lần lượt, nước bắn lên và ",
+        "alt": "Three nearby bombs explode in sequence, splashing ",
         "loaded": true,
         "current": "chain.webp"
       },
       {
-        "alt": "Bowling rơi xuống gom bóng; bọt biển hấp thụ năng ",
+        "alt": "A bowling ball gathers nearby balls; a sponge abso",
         "loaded": true,
         "current": "gather.webp"
       },
       {
-        "alt": "03 / Hai cách nghịch nước",
+        "alt": "03 / Solve a pond or just play",
         "loaded": true,
         "current": "heading-worlds-compact.webp"
       },
       {
-        "alt": "Ảnh chơi Stillwater thật với mục tiêu, lỗ màu và k",
+        "alt": "Stillwater level nine with its objectives, colored",
         "loaded": true,
         "current": "mode-stillwater.webp"
       },
       {
-        "alt": "Water Lab thật với khay đủ bảy món đồ chơi và các ",
+        "alt": "Water Lab with its full seven-toy tray and toys on",
         "loaded": true,
         "current": "mode-lab.webp"
       },
       {
-        "alt": "04 / Bên dưới mặt nước",
+        "alt": "04 / Under the surface",
         "loaded": true,
         "current": "heading-engineering-compact.webp"
       },
       {
-        "alt": "Kiến trúc RIPPLE: chuột và chạm đưa lệnh vào World",
+        "alt": "RIPPLE architecture: mouse and touch feed a 60 Hz ",
         "loaded": true,
         "current": "runtime.svg"
       },
       {
-        "alt": "05 / Mang mặt hồ về máy",
+        "alt": "05 / Bring the pond home",
         "loaded": true,
         "current": "heading-run-compact.webp"
       },
       {
-        "alt": "Biểu tượng R gợn sóng của RIPPLE",
+        "alt": "RIPPLE's wave-shaped R mark",
         "loaded": true,
         "current": "ripple-mark-128.png"
       }

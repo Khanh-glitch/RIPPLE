@@ -1,7 +1,7 @@
 import {createRequire} from 'node:module';import {readFileSync,writeFileSync}from'node:fs';import {resolve}from'node:path';
 const {chromium}=createRequire(resolve(process.env.RIPPLE_MEDIA_DEPS))('playwright'),out=resolve('../work/ripple/readme-v2/media');
 const fonts=`@font-face{font-family:Fredoka;src:url(data:font/ttf;base64,${readFileSync(resolve(out,"../BeVietnamPro-SemiBold.ttf")).toString("base64")});font-weight:100 900}`;
-const sections=[['gameplay','THE GAMEPLAY','Sóng là cách bạn chơi'],['toybox','THE TOYBOX','Một khay, nhiều cách giải'],['worlds','STILLWATER / WATER LAB','Hai cách nghịch nước'],['engineering','THE RUNTIME','Bên dưới mặt nước'],['run','PLAY & BUILD','Mang mặt hồ về máy']];
+const sections=[['gameplay','THE GAMEPLAY','Let the water lead'],['toybox','THE TOYBOX','Small toys, big possibilities'],['worlds','STILLWATER / WATER LAB','Solve a pond or just play'],['engineering','THE RUNTIME','Under the surface'],['run','PLAY & BUILD','Bring the pond home']];
 const b=await chromium.launch({executablePath:process.env.RIPPLE_CHROME,headless:true});try{const p=await b.newPage({deviceScaleFactor:2});
  for(const [i,[name,kicker,title]]of sections.entries())for(const compact of [false,true]){
   const width=compact?640:1100,height=compact?150:138;await p.setViewportSize({width,height});
@@ -11,4 +11,5 @@ const b=await chromium.launch({executablePath:process.env.RIPPLE_CHROME,headless
 }finally{await b.close()}
 for(const[name,label]of[['gameplay','GAMEPLAY'],['toybox','THE TOYBOX'],['engineering','RUNTIME']])writeFileSync(resolve(out,`nav-${name}.svg`),`<svg xmlns="http://www.w3.org/2000/svg" width="224" height="68" viewBox="0 0 224 68"><title>${label}</title><rect x="2" y="8" width="220" height="56" rx="16" fill="#0b7479"/><rect x="2" y="2" width="220" height="56" rx="16" fill="#fff3c3" stroke="#073642" stroke-width="3"/><path d="M18 31h11" stroke="#ff7868" stroke-width="5" stroke-linecap="round"/><text x="124" y="36" text-anchor="middle" fill="#073642" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="800" letter-spacing="1">${label}</text></svg>`);
 console.log('Typeset five responsive section headers and three linked navigation tabs');
+
 
