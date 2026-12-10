@@ -24,13 +24,18 @@ class CanvasRenderer {
     this.bc.fillRect(0, 0, 512, 768);
     this.pix = this.bc.getImageData(0, 0, 512, 768).data;
     const im = new Image();
-    im.onload = () => {
-      this.bc.drawImage(im, 0, 0, 512, 768);
-      this.pix = this.bc.getImageData(0, 0, 512, 768).data;
-    };
+    const waterReady = new Promise((resolve) => {
+      im.onload = () => {
+        this.bc.drawImage(im, 0, 0, 512, 768);
+        this.pix = this.bc.getImageData(0, 0, 512, 768).data;
+        this.bedReady = true;
+        resolve();
+      };
+      im.onerror = () => resolve();
+    });
     im.src = bedURL;
     this.lastWater = -1;
-    require("toy-view").prepareCanvas();
+    this.ready = Promise.all([waterReady, require("toy-view").prepareCanvas()]);
   }
   fit(w, m) {
     camera.fit.call(this, w, m);

@@ -45,9 +45,8 @@ function font(subset, range) {
 
 function build() {
   const models = JSON.parse(read("src/assets/toys.json"));
-  const art = {
-    stillwater: dataURL("src/assets/stillwater.webp", "image/webp"),
-  };
+  const water = dataURL("src/assets/stillwater.webp", "image/webp");
+  const art = {};
   const packed = {};
   for (const kind of [
     "pebble",
@@ -105,6 +104,7 @@ function build() {
     )
     .join(",\n");
   const code = `window.RIPPLE_ASSETS=${JSON.stringify(art)};
+window.RIPPLE_ASSETS.stillwater=document.getElementById('boot-water').src;
 const __mods={${factories}};
 const __cache={};
 function __require(id){
@@ -116,8 +116,13 @@ function __require(id){
   __mods[id](module,module.exports,__require);
   return module.exports;
 }
-__require('player');`;
+window.RIPPLE_BOOT.step(1,'Waking the water');
+window.RIPPLE_BOOT.start(()=>__require('player'));`;
   const html = read("index.html")
+    .replace("/*__BOOT_STYLES__*/", () => read("src/client/styles/loading.css"))
+    .replace("/*__BOOT_SCRIPT__*/", () => read("src/client/loading.js"))
+    .replace("__BOOT_LOGO__", () => dataURL("src/assets/ripple-logo.webp", "image/webp"))
+    .replace("__BOOT_WATER__", () => water)
     .replace("/*__STYLES__*/", () => css)
     .replace("/*__RUNTIME__*/", () => code.replace(/<\/script/gi, "<\\/script"))
     .replace(/\r\n/g, "\n");

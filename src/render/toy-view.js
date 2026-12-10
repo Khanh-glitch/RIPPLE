@@ -353,6 +353,9 @@ function prepareCanvas() {
       animationImages.set(kind, im);
     }
   }
+  return Promise.allSettled(
+    [...images.values(), ...animationImages.values()].map((im) => im.decode()),
+  );
 }
 module.exports = {
   install,

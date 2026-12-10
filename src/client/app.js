@@ -640,6 +640,7 @@ window.__ripple = {
   screen: () => screen,
   project: (x, z) => renderer.project(x, z),
 };
+window.RIPPLE_BOOT?.step(2, "Preparing the pond");
 try {
   renderer = new Renderer(canvas, window.RIPPLE_ASSETS.stillwater);
   renderer.kind = "webgl2";
@@ -861,4 +862,23 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 goHome();
-requestAnimationFrame(frame);
+if (window.RIPPLE_BOOT) {
+  window.RIPPLE_BOOT.step(3, "Setting out the toys");
+  Promise.all([
+    renderer.ready,
+    document.fonts.ready,
+    Promise.allSettled([...ui.querySelectorAll("img")].map((im) => im.decode())),
+  ]).then(() => {
+    // Paint the finished scene under the cover before revealing it.
+    renderer.render(w, clock, "home");
+    window.RIPPLE_BOOT.step(4, "Ready to ripple");
+    requestAnimationFrame(() => {
+      window.RIPPLE_BOOT.finish();
+      last = performance.now();
+      requestAnimationFrame(frame);
+    });
+  }).catch((error) => {
+    window.RIPPLE_BOOT.fail();
+    console.error(error);
+  });
+} else requestAnimationFrame(frame);

@@ -128,12 +128,16 @@ class Renderer {
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
     const im = new Image();
-    im.onload = () => {
-      g.activeTexture(g.TEXTURE1);
-      g.bindTexture(g.TEXTURE_2D, this.bed);
-      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, im);
-      this.bedReady = true;
-    };
+    this.ready = new Promise((resolve) => {
+      im.onload = () => {
+        g.activeTexture(g.TEXTURE1);
+        g.bindTexture(g.TEXTURE_2D, this.bed);
+        g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, im);
+        this.bedReady = true;
+        resolve();
+      };
+      im.onerror = () => resolve(); // The fallback water color remains playable.
+    });
     im.src = bedURL;
     this.quality = "auto";
     this.center = [0, 0];
