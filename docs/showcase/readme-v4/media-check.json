@@ -1,0 +1,52 @@
+{
+  "localLinks": 70,
+  "broken": [],
+  "mediaBytes": 29693522,
+  "animations": [
+    {
+      "file": "anchor.webp",
+      "frames": 38,
+      "bytes": 2482532
+    },
+    {
+      "file": "chain.webp",
+      "frames": 38,
+      "bytes": 1677810
+    },
+    {
+      "file": "chutes.webp",
+      "frames": 38,
+      "bytes": 1624614
+    },
+    {
+      "file": "fish.webp",
+      "frames": 38,
+      "bytes": 1150686
+    },
+    {
+      "file": "frog.webp",
+      "frames": 38,
+      "bytes": 1594146
+    },
+    {
+      "file": "gameplay.webp",
+      "frames": 38,
+      "bytes": 1805424
+    },
+    {
+      "file": "gather.webp",
+      "frames": 38,
+      "bytes": 1662904
+    },
+    {
+      "file": "sail.webp",
+      "frames": 38,
+      "bytes": 2233662
+    },
+    {
+      "file": "windbreak.webp",
+      "frames": 38,
+      "bytes": 2461532
+    }
+  ]
+}

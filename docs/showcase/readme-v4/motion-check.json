@@ -1,0 +1,41 @@
+{
+  "results": [
+    {
+      "name": "gameplay",
+      "animated": true
+    },
+    {
+      "name": "fish",
+      "animated": true
+    },
+    {
+      "name": "frog",
+      "animated": true
+    },
+    {
+      "name": "chain",
+      "animated": true
+    },
+    {
+      "name": "gather",
+      "animated": true
+    },
+    {
+      "name": "sail",
+      "animated": true
+    },
+    {
+      "name": "windbreak",
+      "animated": true
+    },
+    {
+      "name": "anchor",
+      "animated": true
+    },
+    {
+      "name": "chutes",
+      "animated": true
+    }
+  ],
+  "reducedMotionStills": 9
+}
