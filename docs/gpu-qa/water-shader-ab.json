@@ -1,0 +1,112 @@
+[
+  {
+    "level": 1,
+    "ms": {
+      "old": 16.473277666667247,
+      "new-manual": 9.956711333321286,
+      "new-linear": 9.544311333324154
+    },
+    "comparison": {
+      "new-manual": {
+        "mean_abs": 0.0,
+        "max": 0,
+        "channels_gt_2": 0.0,
+        "exact_channels": 1.0
+      },
+      "new-linear": {
+        "mean_abs": 0.0039375,
+        "max": 2,
+        "channels_gt_2": 0.0,
+        "exact_channels": 0.9960791015625
+      }
+    }
+  },
+  {
+    "level": 12,
+    "ms": {
+      "old": 22.584267666672986,
+      "new-manual": 16.842098333332462,
+      "new-linear": 15.497203666654968
+    },
+    "comparison": {
+      "new-manual": {
+        "mean_abs": 0.0,
+        "max": 0,
+        "channels_gt_2": 0.0,
+        "exact_channels": 1.0
+      },
+      "new-linear": {
+        "mean_abs": 0.0039462890625,
+        "max": 2,
+        "channels_gt_2": 0.0,
+        "exact_channels": 0.9960751953125
+      }
+    }
+  },
+  {
+    "level": 15,
+    "ms": {
+      "old": 29.366769999986293,
+      "new-manual": 16.753908666657935,
+      "new-linear": 14.200135999999475
+    },
+    "comparison": {
+      "new-manual": {
+        "mean_abs": 0.0,
+        "max": 0,
+        "channels_gt_2": 0.0,
+        "exact_channels": 1.0
+      },
+      "new-linear": {
+        "mean_abs": 0.0031884765625,
+        "max": 1,
+        "channels_gt_2": 0.0,
+        "exact_channels": 0.9968115234375
+      }
+    }
+  },
+  {
+    "level": 16,
+    "ms": {
+      "old": 18.704520999998902,
+      "new-manual": 12.50386433332551,
+      "new-linear": 9.554533000008783
+    },
+    "comparison": {
+      "new-manual": {
+        "mean_abs": 0.0,
+        "max": 0,
+        "channels_gt_2": 0.0,
+        "exact_channels": 1.0
+      },
+      "new-linear": {
+        "mean_abs": 0.006451171875,
+        "max": 2,
+        "channels_gt_2": 0.0,
+        "exact_channels": 0.9935693359375
+      }
+    }
+  },
+  {
+    "level": 20,
+    "ms": {
+      "old": 24.498593000013596,
+      "new-manual": 14.877221666665719,
+      "new-linear": 12.277745333335588
+    },
+    "comparison": {
+      "new-manual": {
+        "mean_abs": 0.0,
+        "max": 0,
+        "channels_gt_2": 0.0,
+        "exact_channels": 1.0
+      },
+      "new-linear": {
+        "mean_abs": 0.0020029296875,
+        "max": 2,
+        "channels_gt_2": 0.0,
+        "exact_channels": 0.9980087890625
+      }
+    }
+  }
+]

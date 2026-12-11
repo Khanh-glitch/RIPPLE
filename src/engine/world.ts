@@ -16,11 +16,18 @@ import {
   radiusOf,
   scoreOf,
   zoneSd,
+  SAIL,
+  WIND_RULES,
+  sailOfBall,
   type Cond,
   type LevelDef,
   type ObjKind,
 } from "./defs";
 import { HX, HZ, GRID, Water } from "./water";
+import { Wind, type Obstacle, type WindInfo } from "./wind";
+
+export type AssistKind = ObjKind | "wind";
+export type AirFn = (x: number, y: number, z: number) => { x: number; z: number };
 
 export const TAP_A = 0.55;
 export const TAP_S = 0.3;
@@ -61,7 +68,9 @@ export interface Body {
   sf: number;
   color: number;
   tier: number;
-  assisted: Partial<Record<ObjKind, number>>;
+  assisted: Partial<Record<AssistKind, number>>;
+  shelterT: number; // seconds spent in a wind shadow (decays slowly)
+  gift: boolean;
   cool: number;
   sink: number;
   sinkHole: number;
@@ -94,6 +103,7 @@ export interface Body {
   wy: number;
   hurt: number; // impact flash timer (visual)
 }
+export type TerrainBody = { kind: "rock" | "isle" | "reeds"; x: number; z: number; r: number };
 export interface ToolField {
   kind: "bowling";
   x: number;
@@ -119,6 +129,11 @@ export interface Air {
   tier: number;
   r: number;
   intro: boolean;
+  chute: number; // >0: hanging under a parachute of this canopy radius
+  sw: number; // canopy sway angle (visual, but simulated so it is deterministic)
+  sv: number;
+  puffCd: number;
+  gift: boolean;
 }
 export interface Hole {
   x: number;
@@ -135,8 +150,11 @@ export interface Ev {
 }
 export interface Stats {
   used: Partial<Record<ObjKind, number>>;
-  assists: Partial<Record<ObjKind, number>>;
+  assists: Partial<Record<AssistKind, number>>;
   captured: number;
+  lee: number;
+  gifts: number;
+  puffs: number;
   lost: number;
   wrong: number;
   merges: number;
@@ -165,19 +183,24 @@ export interface DropOpts {
 
 function mk(id: number, kind: BodyKind, x: number, z: number, r: number, m: number, sf: number): Body {
   return {
-    id, kind, x, z, vx: 0, vz: 0, r, m, sf, color: 0, tier: 1, assisted: {}, cool: 0, sink: 0, sinkHole: -1, sinkOk: false,
+    id, kind, x, z, vx: 0, vz: 0, r, m, sf, color: 0, tier: 1, assisted: {}, shelterT: 0, gift: false, cool: 0, sink: 0, sinkHole: -1, sinkOk: false,
     sa: 0, sr: 0, dead: false, age: 0, life: 0, fuse: 0, hx: 0, hz: 1, anchored: true, stored: 0, release: 0, goalX: x,
     goalZ: z, targetId: 0, hops: 0, st: 0, air: false, sx: x, sz: z, tx: x, tz: z, y: 0, vy: 0, yaw: 0, wy: 0, hurt: 0,
   };
 }
 
 /** Ballistic prediction shared by the UI reticle and the simulation (so the preview is exact). */
-export function predictLanding(kind: ObjKind | "ball", x: number, y: number, z: number, vx: number, vz: number) {
+export function predictLanding(kind: ObjKind | "ball", x: number, y: number, z: number, vx: number, vz: number, wind?: AirFn) {
   const k = PHYS[kind].air;
   let vy = 0,
     t = 0;
   for (let i = 0; i < 240 && y > 0; i++) {
     vy += -GRAV * DT - k * vy * DT;
+    if (wind) {
+      const u = wind(x, y, z);
+      vx += k * WIND_RULES.airRate * (u.x - vx) * DT;
+      vz += k * WIND_RULES.airRate * (u.z - vz) * DT;
+    }
     vx -= k * 0.35 * vx * DT;
     vz -= k * 0.35 * vz * DT;
     x += vx * DT;
@@ -209,7 +232,7 @@ export class World {
   combo = 0;
   lastCap = -99;
   stats: Stats = {
-    used: {}, assists: {}, captured: 0, lost: 0, wrong: 0, merges: 0, swaps: 0, maxTier: 0, maxCombo: 0, spent: 0, earned: 0,
+    used: {}, assists: {}, captured: 0, lee: 0, gifts: 0, puffs: 0, lost: 0, wrong: 0, merges: 0, swaps: 0, maxTier: 0, maxCombo: 0, spent: 0, earned: 0,
   };
   events: Ev[] = [];
   contacts = new Set<number>();
@@ -218,13 +241,45 @@ export class World {
   result: Result | null = null;
   adrift = 0;
   private acc = 0;
+  // ---- Chapter 02: the living air (null on every level without wind or terrain) ----
+  wind: Wind | null = null;
+  windFade = 1;
+  /** Wave forcing cadence in ticks (2 normally, 4 when the device cannot hold 60 fps). */
+  windEvery = 2;
+  windFn: AirFn | undefined;
+  terrain: TerrainBody[] = [];
+  seed = 1;
+  private rand: () => number = Math.random;
+  private giftPlan: { t: number; kind: ObjKind; x: number; z: number }[] = [];
+  private giftIdx = 0;
+  private uTmp = { x: 0, z: 0 };
+  private leeTick = 0;
 
-  constructor(lv?: LevelDef, sandbox = false, intro = true) {
+  constructor(lv?: LevelDef, sandbox = false, intro = true, seedIn?: number) {
     if (!lv) return;
+    const seed = seedIn ?? (lv.wind || lv.terrain || lv.gifts ? (Math.random() * 1e9) | 0 : 1);
     this.buoys = buoyPoints(lv.zone);
     this.lv = lv;
     this.sandbox = sandbox;
     this.water = new Water();
+    this.seed = seed;
+    if (lv.wind || lv.terrain || lv.gifts) {
+      let a = seed >>> 0;
+      this.rand = () => {
+        a = (a + 0x6d2b79f5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+      this.terrain = (lv.terrain ?? []).map((t) => ({ kind: t.kind, x: t.x, z: t.z, r: t.r }));
+      if (this.terrain.length) this.water.setTerrain(this.terrain);
+      this.wind = new Wind({ wind: lv.wind ?? { dir: 0, keys: [[0, 0]] }, terrain: lv.terrain, zone: lv.zone }, seed);
+      const wd = this.wind,
+        tmp = { x: 0, z: 0 };
+      this.windFn = (x, y, z) => wd.air(x, y, z, tmp);
+      if (lv.gifts) this.planGifts(lv);
+    }
     this.coins = lv.budget;
     this.holes = lv.holes.map((h) => ({ ...h, R: holeRadius(h.t) }));
     // Balls are not simply "there": they fall in one after another from above the pond.
@@ -233,11 +288,104 @@ export class World {
       const h = 2.2 + ((i * 37) % 5) * 0.35;
       this.air.push({
         id: this.nextId++, kind: "ball", x: b.x, y: h, z: b.z, vx: 0, vy: 0, vz: 0, yaw: i * 1.7, wy: (i % 2 ? 1 : -1) * 2.5,
-        t: 0, delay: 0.25 + i * 0.16, color: b.c, tier: b.t, r: radiusOf(b.t), intro: true,
+        t: 0, delay: 0.25 + i * 0.16, color: b.c, tier: b.t, r: radiusOf(b.t), intro: true, chute: 0, sw: 0, sv: 0, puffCd: 0, gift: false,
       });
     });
   }
 
+  private planGifts(lv: LevelDef) {
+    const g = lv.gifts!;
+    const kinds = g.kinds.slice();
+    for (let i = kinds.length - 1; i > 0; i--) {
+      const j = Math.floor(this.rand() * (i + 1));
+      [kinds[i], kinds[j]] = [kinds[j], kinds[i]];
+    }
+    let t = g.from;
+    for (const kind of kinds) {
+      this.giftPlan.push({ t, kind, x: g.x[0] + this.rand() * (g.x[1] - g.x[0]), z: g.z[0] + this.rand() * (g.z[1] - g.z[0]) });
+      t += g.every[0] + this.rand() * (g.every[1] - g.every[0]);
+    }
+  }
+  windInfo(): WindInfo | null {
+    return this.wind && this.lv.wind ? this.wind.info(this.time) : null;
+  }
+  /** The next parachute still to come (seconds), for the HUD. */
+  giftsLeft() {
+    return this.giftPlan.length - this.giftIdx;
+  }
+  private updateWind() {
+    const wd = this.wind;
+    if (!wd) return;
+    const clear = this.started && this.aliveBalls().length === 0 && !this.air.some((a) => a.kind === "ball");
+    const target = clear || this.phase === "end" ? 0 : 1;
+    this.windFade += (target - this.windFade) * (1 - Math.exp(-DT / (target ? 0.25 : this.lv.finale ? 1.1 : 0.7)));
+    const dyn: Obstacle[] = [];
+    for (const b of this.bodies)
+      if (!b.dead && !b.sink && (b.kind === "duck" || b.kind === "sponge")) dyn.push({ x: b.x, z: b.z, r: b.r * 0.9, s: 0.42, len: 3.6 });
+    wd.update(this.time, this.tick * DT, this.windFade, dyn);
+    for (const g of wd.spawned.splice(0)) this.ev("gust", 0, 0, { amp: g.amp, d: g.d, width: g.width });
+  }
+  private updateGifts() {
+    const plan = this.giftPlan;
+    const clock = this.tick * DT;
+    while (this.giftIdx < plan.length && plan[this.giftIdx].t <= clock) {
+      const g = plan[this.giftIdx++];
+      this.started = true;
+      const y = this.lv.gifts?.altitude ?? 6.6;
+      this.air.push({
+        id: this.nextId++, kind: g.kind, x: g.x, y, z: g.z, vx: 0, vy: -0.6, vz: 0, yaw: this.rand() * 6, wy: (this.rand() - 0.5) * 1.6,
+        t: 0, delay: 0, color: 0, tier: 1, r: OBJECTS[g.kind].r || 0.3, intro: false, chute: 0.78, sw: 0, sv: 0, puffCd: 0, gift: true,
+      });
+      this.ev("gift", g.x, g.z, { kind: g.kind, id: this.nextId - 1, y });
+    }
+  }
+  pickChute(x: number, z: number) {
+    let best: Air | null = null,
+      bd = 1.25;
+    for (const a of this.air) {
+      if (a.chute <= 0 || a.delay > 0 || this.phase !== "run") continue;
+      const d = Math.hypot(x - a.x, z - (a.z - 0.38 * (a.y + 1.0)));
+      if (d < bd) {
+        bd = d;
+        best = a;
+      }
+    }
+    return best;
+  }
+  /** Blow a parachute away from the tapped point. Free, rate-limited, and the only way to steer a gift. */
+  puff(a: Air, x: number, z: number) {
+    if (a.puffCd > 0) return false;
+    const cx = a.x,
+      cz = a.z - 0.38 * (a.y + 1.0);
+    let dx = cx - x,
+      dz = cz - z;
+    const d = Math.hypot(dx, dz) || 1;
+    dx /= d;
+    dz /= d;
+    a.vx += dx * 2.1;
+    a.vz += dz * 2.1;
+    const s = Math.hypot(a.vx, a.vz);
+    if (s > 3.4) {
+      a.vx *= 3.4 / s;
+      a.vz *= 3.4 / s;
+    }
+    a.puffCd = 0.32;
+    a.sv += dx * 2.2;
+    this.started = true;
+    this.stats.puffs++;
+    this.ev("puff", a.x, a.z, { id: a.id, y: a.y, dx, dz });
+    return true;
+  }
+  private windPush(b: Body) {
+    const u = this.wind!.at(b.x, b.z, this.uTmp);
+    const sail = b.kind === "ball" ? sailOfBall(b.tier) : SAIL[b.kind as ObjKind];
+    const rx = u.x - b.vx * 0.4,
+      rz = u.z - b.vz * 0.4;
+    const k = WIND_RULES.drag * sail * Math.hypot(rx, rz) * DT;
+    b.vx += rx * k;
+    b.vz += rz * k;
+    if (b.kind === "ball" && k > 0.0022) this.markAssist(b, "wind");
+  }
   private ev(e: string, x: number, z: number, o: Record<string, any> = {}) {
     this.events.push({ e, x, z, ...o });
   }
@@ -283,8 +431,13 @@ export class World {
       Number.isFinite(x) &&
       Number.isFinite(z) &&
       Math.abs(x - GRID.cx) <= HX - 0.2 &&
-      Math.abs(z - GRID.cz) <= HZ - 0.2
+      Math.abs(z - GRID.cz) <= HZ - 0.2 &&
+      !this.inTerrain(x, z)
     );
+  }
+  private inTerrain(x: number, z: number) {
+    for (const t of this.terrain) if (Math.hypot(x - t.x, z - t.z) < t.r) return true;
+    return false;
   }
   tap(x: number, z: number) {
     if (!this.canDrop(x, z)) {
@@ -381,7 +534,7 @@ export class World {
     const y = o.y ?? HAND_Y;
     const vx = o.vx ?? 0,
       vz = o.vz ?? 0;
-    const land = predictLanding(kind, x, y, z, vx, vz);
+    const land = predictLanding(kind, x, y, z, vx, vz, this.windFn);
     if (!this.canDrop(land.x, land.z)) {
       this.ev("badtap", x, z);
       return false;
@@ -391,7 +544,7 @@ export class World {
     this.stats.spent += def.cost;
     this.air.push({
       id: this.nextId++, kind, x, y, z, vx, vy: 0, vz, yaw: o.yaw ?? -0.4, wy: o.wy ?? (vx > 0 ? -2.2 : 2.2),
-      t: 0, delay: 0, color: 0, tier: 1, r: def.r || 0.3, intro: false,
+      t: 0, delay: 0, color: 0, tier: 1, r: def.r || 0.3, intro: false, chute: 0, sw: 0, sv: 0, puffCd: 0, gift: false,
     });
     this.ev("drop", x, z, { kind });
     return true;
@@ -407,7 +560,10 @@ export class World {
   // ---------- simulation ----------
   step() {
     if (this.phase === "end") {
+      if (this.wind) this.tick++;
+      this.updateWind();
       this.updateAir();
+      if (this.wind && this.tick % this.windEvery === 0) this.water.windStep(this.wind, this.tick * DT, this.windEvery);
       this.water.step();
       return;
     }
@@ -421,21 +577,27 @@ export class World {
       }
     } else if (this.phase === "settle") this.settleT += DT;
     this.water.clearMask();
+    if (this.wind) {
+      if (this.phase === "run" && this.lv.gifts) this.updateGifts();
+      this.updateWind();
+    }
     this.updateAir();
     this.updateJets();
     this.updateObjects();
     this.updateFields();
     this.integrate();
     this.floatVertical();
+    if (this.wind && this.tick % this.windEvery === 0) this.water.windStep(this.wind, this.tick * DT, this.windEvery);
     this.water.step();
     this.collide();
     this.collideBuoys();
+    if (this.terrain.length) this.collideTerrain();
     this.captures();
     this.cleanup();
     if (!this.sandbox) this.checkEnd();
   }
 
-  private markAssist(b: Body, kind: ObjKind) {
+  private markAssist(b: Body, kind: AssistKind) {
     if (b.kind === "ball") b.assisted[kind] = this.tick + 60 * 8;
   }
 
@@ -447,7 +609,31 @@ export class World {
       }
       a.t += DT;
       const k = PHYS[a.kind].air;
+      if (a.chute > 0 && this.wind) {
+        // Parachute: the canopy inflates, terminal speed is low, and the load follows the air with a lag.
+        const u = this.wind.air(a.x, a.y, a.z, this.uTmp);
+        const open = Math.min(1, Math.max(0, (a.t - 0.15) / 0.6));
+        const follow = WIND_RULES.chuteFollow * open + 0.25 * (1 - open);
+        const ax = (u.x * WIND_RULES.chuteWind - a.vx) * follow,
+          az = (u.z * WIND_RULES.chuteWind - a.vz) * follow;
+        a.vx += ax * DT;
+        a.vz += az * DT;
+        a.vy += ((-WIND_RULES.chuteFall - a.vy) * 3 * open + (1 - open) * (-GRAV * 0.35)) * DT;
+        a.sv += (-a.sw * 15 - a.sv * 1.5 - ax * 0.55 + Math.sin(a.t * 3.1 + a.id) * 0.25) * DT;
+        a.sw += a.sv * DT;
+        a.puffCd = Math.max(0, a.puffCd - DT);
+        a.x += a.vx * DT;
+        a.z += a.vz * DT;
+        a.y += a.vy * DT;
+        a.yaw += a.wy * DT * 0.4;
+        continue;
+      }
       a.vy += -GRAV * DT - k * a.vy * DT;
+      if (this.windFn) {
+        const u = this.windFn(a.x, a.y, a.z);
+        a.vx += k * WIND_RULES.airRate * (u.x - a.vx) * DT;
+        a.vz += k * WIND_RULES.airRate * (u.z - a.vz) * DT;
+      }
       a.vx -= k * 0.35 * a.vx * DT;
       a.vz -= k * 0.35 * a.vz * DT;
       a.x += a.vx * DT;
@@ -554,6 +740,12 @@ export class World {
         const sf = bk === "duck" ? 6 : bk === "sponge" ? 7 : bk === "bomb" ? 1.4 : 4;
         const m = bk === "duck" || bk === "sponge" || bk === "fish" ? 8 : bk === "bomb" ? 1.2 : 2.5;
         const b = mk(a.id, bk, x, z, d.r, m, sf);
+        b.gift = a.gift;
+        if (a.gift) {
+          const inside = this.inZone(x, z);
+          if (inside) this.stats.gifts++;
+          this.ev("catch", x, z, { inside, kind });
+        }
         b.yaw = a.yaw;
         b.wy = a.wy * 0.5;
         b.vy = -speed * 0.3;
@@ -671,6 +863,11 @@ export class World {
         this.markAssist(target, "fish");
       }
     }
+    if (this.wind) {
+      const u = this.wind.at(b.x, b.z, this.uTmp);
+      desiredX += u.x * 0.3;
+      desiredZ += u.z * 0.3;
+    }
     const speed = Math.hypot(desiredX, desiredZ),
       limit = Math.min(1, 3.8 / (speed || 1));
     b.vx = desiredX * limit;
@@ -724,6 +921,11 @@ export class World {
         b.sz = b.z;
         b.tx = b.x + ux * step;
         b.tz = b.z + uz * step;
+        if (this.wind) {
+          const u = this.wind.at(b.x, b.z, this.uTmp);
+          b.tx += u.x * 0.2;
+          b.tz += u.z * 0.2;
+        }
         b.hx = ux;
         b.hz = uz;
         b.yaw = Math.atan2(ux, uz);
@@ -821,6 +1023,13 @@ export class World {
             b.vx += (m.x * DT) / b.sf;
             b.vz += (m.z * DT) / b.sf;
           }
+        if (this.wind) {
+          this.windPush(b);
+          if (b.kind === "ball" && this.terrain.length && (this.leeTick = (this.leeTick + 1) % 5) === 0) {
+            const sh = this.wind.shelter(b.x, b.z);
+            b.shelterT = sh > 0.5 ? b.shelterT + DT * 5 : Math.max(0, b.shelterT - DT * 5 * 0.25);
+          }
+        }
         if (b.kind === "ball") {
           for (const h of this.holes) {
             if (b.tier > h.t) continue;
@@ -1017,6 +1226,33 @@ export class World {
     }
   }
 
+  /** Rocks, islets and reed beds are real obstacles: bodies bounce off them like they do off the buoys. */
+  private collideTerrain() {
+    for (const b of this.bodies) {
+      if (b.dead || b.sink || b.air) continue;
+      for (let pass = 0; pass < 2; pass++)
+        for (const t of this.terrain) {
+          const dx = b.x - t.x,
+            dz = b.z - t.z,
+            d = Math.hypot(dx, dz),
+            reach = b.r + t.r * (t.kind === "reeds" ? 0.92 : 0.96);
+          if (d >= reach) continue;
+          const nx = d > 1e-6 ? dx / d : 1,
+            nz = d > 1e-6 ? dz / d : 0;
+          b.x = t.x + nx * reach;
+          b.z = t.z + nz * reach;
+          const vn = b.vx * nx + b.vz * nz;
+          if (vn < 0) {
+            const e = t.kind === "reeds" ? 0.25 : 0.55;
+            b.vx -= (1 + e) * vn * nx;
+            b.vz -= (1 + e) * vn * nz;
+            b.wy += (b.vx * -nz + b.vz * nx) * 0.3;
+            if (vn < -0.7) this.ev("terrainhit", b.x - nx * b.r, b.z - nz * b.r, { s: -vn, kind: t.kind });
+          }
+        }
+    }
+  }
+
   private merge(a: Body, b: Body, spawn: Body[]) {
     const m = a.m + b.m;
     const x = (a.x * a.m + b.x * b.m) / m,
@@ -1028,10 +1264,11 @@ export class World {
     n.color = a.color;
     n.tier = nt;
     n.cool = MERGE_COOL;
+    n.shelterT = Math.max(a.shelterT, b.shelterT);
     n.vy = 3.4; // the merged ball pops out of the surface and settles back
     n.y = 0.001;
     n.wy = (a.wy + b.wy) * 0.5 + 3;
-    for (const k of Object.keys(OBJECTS) as ObjKind[]) {
+    for (const k of [...(Object.keys(OBJECTS) as ObjKind[]), "wind" as const]) {
       const expiry = Math.max(a.assisted[k] || 0, b.assisted[k] || 0);
       if (expiry) n.assisted[k] = expiry;
     }
@@ -1065,11 +1302,12 @@ export class World {
           this.coins += b.tier;
           this.stats.earned += b.tier;
           this.stats.captured++;
-          for (const k of Object.keys(b.assisted) as ObjKind[])
+          for (const k of Object.keys(b.assisted) as AssistKind[])
             if ((b.assisted[k] || 0) >= this.tick) this.stats.assists[k] = (this.stats.assists[k] || 0) + 1;
           this.stats.maxTier = Math.max(this.stats.maxTier, b.tier);
           this.stats.maxCombo = Math.max(this.stats.maxCombo, this.combo);
           b.sinkOk = true;
+          if (b.shelterT >= 1.2) this.stats.lee++;
           this.ev("capture", h.x, h.z, { ok: true, color: b.color, tier: b.tier, pts: base + bonus, bonus, combo: this.combo, id: b.id, coins: b.tier, hole: hi });
         } else {
           this.stats.lost++;
@@ -1123,7 +1361,7 @@ export class World {
     if (!this.started) return;
     if (alive.length === 0 && !busy) {
       this.endT += DT;
-      if (this.endT > 0.9) this.end();
+      if (this.endT > (this.lv.finale ? 3.4 : 0.9)) this.end();
       return;
     }
     this.endT = 0;
@@ -1152,7 +1390,11 @@ export class World {
       case "clear": return this.aliveBalls().length === 0 && this.air.every((a) => a.kind !== "ball");
       case "object": return (s.used[c.kind] || 0) >= c.v;
       case "assist": return (s.assists[c.kind] || 0) >= c.v;
+      case "assists": return (Object.entries(s.assists).reduce((n, [k, v]) => n + (k === "wind" ? 0 : v || 0), 0)) >= c.v;
+      case "lee": return s.lee >= c.v;
+      case "gift": return s.gifts >= c.v;
     }
+    return false;
   }
 
   private end() {

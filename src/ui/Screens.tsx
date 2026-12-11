@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef } from "react";
 import { game, type Snap } from "../game";
 import { bootLogoUrl } from "../boot";
-import { ALL_LEVELS } from "../engine/levels";
+import { ALL_LEVELS, CHAPTERS, chapterOf } from "../engine/levels";
 import { OBJECTS, type ObjKind } from "../engine/defs";
-import { levelUnlocked, loadoutSlots, unlockedObjects, totalStars } from "../engine/save";
+import { levelUnlocked, loadoutSlots, unlockedObjects, totalStars, nextLevelIdx } from "../engine/save";
 import { toy } from "./Hud";
 
 const t = (en: string, vi: string) => game.tr(en, vi);
@@ -63,6 +63,7 @@ export function Home({ s }: { s: Snap }) {
   const ts = totalStars(s.save);
   const max = ALL_LEVELS.length * 3;
   const started = Object.keys(s.save.levels).length > 0;
+  const edition = chapterOf(nextLevelIdx(s.save)).chapter;
   const nav = [
     { kind: "levels" as const, title: t("Levels", "Chọn màn"), run: () => game.go("map") },
     { kind: "lab" as const, title: t("Water lab", "Nghịch nước"), run: () => game.startLab() },
@@ -72,7 +73,7 @@ export function Home({ s }: { s: Snap }) {
   return (
     <div ref={root} className="home">
       <header className="home-brand" data-home-brand>
-        <div className="home-edition">STILLWATER <span>·</span> 01</div>
+        <div className="home-edition">{edition.name.en.toUpperCase()} <span>·</span> {String(edition.id).padStart(2, "0")}</div>
         <img className="home-logo" src={bootLogoUrl} width="800" height="408" alt="RIPPLE" draggable={false} />
         <div className="home-tagline">{t("Every ripple, a possibility.", "Mỗi gợn sóng, một lời giải.")}</div>
       </header>
@@ -95,33 +96,49 @@ export function Home({ s }: { s: Snap }) {
 
 export function MapScreen({ s }: { s: Snap }) {
   const next = ALL_LEVELS.findIndex((l) => !(s.save.levels[l.id]?.stars > 0));
+  let offset = 0;
   return (
     <div className="sheet">
       <div className="head">
         <button className="icon-btn glass" onClick={() => game.go("home")}>‹</button>
         <div style={{ flex: 1 }}>
-          <div className="eyebrow">{t("Chapter 01", "Chương 01")} · {totalStars(s.save)} ★</div>
-          <div style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.1 }}>{t("Stillwater", "Mặt nước tĩnh")}</div>
+          <div className="eyebrow">{t("Campaign", "Chiến dịch")} · {totalStars(s.save)} / {ALL_LEVELS.length * 3} ★</div>
+          <div style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.1 }}>{t("Levels", "Chọn màn")}</div>
         </div>
       </div>
       <div className="levels">
-        {ALL_LEVELS.map((l, i) => {
-          const un = levelUnlocked(s.save, i);
-          const rec = s.save.levels[l.id];
+        {CHAPTERS.map((c) => {
+          const base = offset;
+          offset += c.levels.length;
+          const open = c.levels.length > 0 && levelUnlocked(s.save, base);
           return (
-            <button key={l.id} disabled={!un} className={`lvcard glass ${un ? "" : "locked"} ${i === next ? "current" : ""}`} onClick={() => game.openLevel(i)}>
-              <span className="no">{String(i + 1).padStart(2, "0")}</span>
-              <span className="nm">{game.lt(l.name)}</span>
-              <small>{l.balls.length} {t("balls", "bóng")} · {l.time}s{l.unlocks ? ` · ${game.lt(OBJECTS[l.unlocks].name)}` : ""}</small>
-              {un ? <Stars n={rec?.stars ?? 0} /> : <span className="lock"><svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="#fff" strokeWidth="2"><rect x="2" y="8" width="12" height="9" rx="2.5" fill="rgba(255,255,255,.25)"/><path d="M4.5 8V5.5a3.5 3.5 0 017 0V8"/></svg></span>}
-              {i === next && <span className="new">{t("NEXT", "TIẾP")}</span>}
-            </button>
+            <div key={c.id} className="chapter-block">
+              <div className={`chapter-head ${open ? "" : "off"}`}>
+                <span className="eyebrow">{t("Chapter", "Chương")} {String(c.id).padStart(2, "0")}</span>
+                <b>{game.lt(c.name)}</b>
+                <small>{c.levels.length ? (open ? game.lt(c.tagline) : t("Clear Stillwater to open", "Hoàn thành Mặt nước tĩnh để mở")) : t("Coming later", "Sẽ có sau")}</small>
+              </div>
+              {c.levels.length > 0 && (
+                <div className="levels-grid">
+                  {c.levels.map((l, k) => {
+                    const i = base + k;
+                    const un = levelUnlocked(s.save, i);
+                    const rec = s.save.levels[l.id];
+                    return (
+                      <button key={l.id} disabled={!un} className={`lvcard glass ${un ? "" : "locked"} ${i === next ? "current" : ""} ${c.mood ?? ""}`} onClick={() => game.openLevel(i)}>
+                        <span className="no">{String(i + 1).padStart(2, "0")}</span>
+                        <span className="nm">{game.lt(l.name)}</span>
+                        <small>{l.gifts ? t("parachutes", "nhảy dù") : `${l.balls.length} ${t("balls", "bóng")}`} · {l.time}s{l.unlocks ? ` · ${game.lt(OBJECTS[l.unlocks].name)}` : ""}</small>
+                        {un ? <Stars n={rec?.stars ?? 0} /> : <span className="lock"><svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="#fff" strokeWidth="2"><rect x="2" y="8" width="12" height="9" rx="2.5" fill="rgba(255,255,255,.25)"/><path d="M4.5 8V5.5a3.5 3.5 0 017 0V8"/></svg></span>}
+                        {i === next && <span className="new">{t("NEXT", "TIẾP")}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           );
         })}
-        <div className="lvcard glass locked" style={{ gridColumn: "1 / -1", minHeight: 0, flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <span style={{ fontSize: 30 }}>≈</span>
-          <div><div className="eyebrow">{t("Next chapter", "Chương kế tiếp")}</div><b>{t("Breeze — coming later", "Làn gió — sẽ có sau")}</b></div>
-        </div>
       </div>
     </div>
   );
@@ -139,7 +156,7 @@ export function Brief({ s }: { s: Snap }) {
       <div className="brief">
         <div className="card glass-strong stack">
           <div>
-            <div className="eyebrow">Stillwater / {String(s.levelIndex + 1).padStart(2, "0")}</div>
+            <div className="eyebrow">{game.lt(chapterOf(s.levelIndex).chapter.name)} / {String(s.levelIndex + 1).padStart(2, "0")}</div>
             <h2>{game.lt(l.name)}</h2>
             <div className="chips" style={{ marginTop: 8 }}>
               <span className="chip">⏱ {l.time}s</span>
@@ -189,7 +206,7 @@ export function Settings({ s }: { s: Snap }) {
     <div className="sheet">
       <div className="head">
         <button className="icon-btn glass" onClick={() => (game.world.sandbox && !game.lab && s.levelIndex >= 0 && game.prevScreen === "play" ? game.go("home") : game.go("home"))}>‹</button>
-        <div><div className="eyebrow">RIPPLE / STILLWATER</div><div style={{ fontSize: 26, fontWeight: 700 }}>{t("Settings", "Cài đặt")}</div></div>
+        <div><div className="eyebrow">RIPPLE / STILLWATER · BREEZE</div><div style={{ fontSize: 26, fontWeight: 700 }}>{t("Settings", "Cài đặt")}</div></div>
       </div>
       <div className="stack" style={{ width: "min(560px,100%)", overflowY: "auto" }}>
         <label className="set-row">{t("Sound effects", "Hiệu ứng âm thanh")}<input type="range" min="0" max="1" step=".05" value={st.sfx} onChange={(e) => game.setSetting("sfx", +e.target.value)} /></label>
@@ -203,7 +220,7 @@ export function Settings({ s }: { s: Snap }) {
         <div className="set-row">{t("Haptics", "Rung")}<button className={`switch ${st.haptics ? "on" : ""}`} onClick={() => game.setSetting("haptics", !st.haptics)} aria-label="haptics" /></div>
         <div className="set-row" style={{ flexDirection: "column", alignItems: "flex-start", gap: 6 }}>
           <b>{t("About this build", "Về phiên bản này")}</b>
-          <span style={{ fontSize: 13, opacity: .8, lineHeight: 1.4 }}>Revision 3 · {t("3D rigid bodies, buoyancy and impact splash over a shared heightfield simulation", "Vật thể 3D, lực đẩy nổi và bắn nước theo va chạm trên mô phỏng mặt nước chung")} · WebGL2 · Offline · {s.fps} fps</span>
+          <span style={{ fontSize: 13, opacity: .8, lineHeight: 1.4 }}>Revision 4 · {t("one heightfield, now stirred by a shared wind field: wave growth, capillary ripples, wind shadow, parachutes", "một mặt nước, nay được khuấy bởi trường gió chung: sóng lớn dần, gợn mao dẫn, vùng khuất gió, dù")} · WebGL2 · Offline · {s.fps} fps</span>
         </div>
         <button className="btn-danger" onClick={() => { if (confirm(t("Reset all progress?", "Xóa toàn bộ tiến trình?"))) game.resetProgress(); }}>{t("Reset progress", "Xóa tiến trình")}</button>
       </div>

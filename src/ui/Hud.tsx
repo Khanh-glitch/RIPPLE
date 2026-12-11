@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { game, type Snap } from "../game";
 import { ALL_LEVELS } from "../engine/levels";
-import { OBJECTS, OBJ_ORDER, TOOL_RULES, type ObjKind } from "../engine/defs";
+import { OBJECTS, OBJ_ORDER, SAIL, TOOL_RULES, type ObjKind } from "../engine/defs";
 import { PHYS } from "../engine/world";
 import { THUMBS } from "../render/renderer";
 
@@ -141,6 +141,37 @@ export function Hud({ s }: { s: Snap }) {
   );
 }
 
+/** A small compass for the air: where it blows, how hard, and (when the level allows) what is coming. */
+function WindChip({ s }: { s: Snap }) {
+  const w = s.wind;
+  if (!w) return null;
+  const t = game.tr;
+  const len = 7 + Math.min(1, w.speed / 6) * 11;
+  const label = { calm: t("calm", "lặng"), light: t("light", "nhẹ"), breeze: t("breeze", "gió"), strong: t("strong", "mạnh"), gale: t("gale", "bão") }[w.label];
+  const soon = w.nextGust !== null && w.nextGust < 9;
+  return (
+    <div className={`windchip ${w.forecastOn ? "wide" : ""} ${soon ? "soon" : ""}`} role="img" aria-label={`${t("Wind", "Gió")}: ${label}${w.sheltered > 0.5 ? ", " + t("sheltered", "khuất gió") : ""}${w.nextGust !== null ? ", " + t("next gust in", "cơn giật tiếp theo sau") + " " + Math.ceil(w.nextGust) + "s" : ""}`}>
+      <svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true">
+        <circle r="15.5" fill="rgba(0,25,32,.34)" stroke="rgba(255,255,255,.2)" />
+        <g style={{ transform: `rotate(${w.dir}rad)`, transition: "transform .5s cubic-bezier(.3,.8,.3,1)" }} opacity={w.speed < 0.3 ? 0.25 : 1}>
+          <path d={`M ${-len / 2} 0 L ${len / 2 - 3} 0`} stroke="#bff6ff" strokeWidth={1.8 + Math.min(1.6, w.speed / 4)} strokeLinecap="round" />
+          <path d={`M ${len / 2 + 1} 0 l -5 -4 l 0 8 z`} fill="#bff6ff" />
+        </g>
+        {w.sheltered > 0.5 && <circle r="15.5" fill="none" stroke="#7dffe0" strokeDasharray="2 3" opacity=".8" />}
+      </svg>
+      <div className="wc-text">
+        <b>{label}</b>
+        {w.forecastOn && (
+          <span className="wc-bars" aria-hidden="true">
+            {w.forecast.map((f, i) => <i key={i} className={i === 0 ? "now" : ""} style={{ height: `${12 + f * 88}%` }} />)}
+          </span>
+        )}
+        {!w.forecastOn && <small>{w.sheltered > 0.5 ? t("shelter", "khuất") : `${w.speed.toFixed(1)}`}</small>}
+      </div>
+    </div>
+  );
+}
+
 function Dock({ s }: { s: Snap }) {
   const t = game.tr;
   const prevCoins = useRef(s.coins);
@@ -159,6 +190,7 @@ function Dock({ s }: { s: Snap }) {
     <footer className={`dock ${hasToys ? "has-toys" : "no-toys"}`} data-play-dock>
       <div className="dock-panel glass" data-tray={hasToys ? "" : undefined}>
         <div className="dock-meta">
+          <WindChip s={s} />
           {hasToys && <div key={flash} className={`purse ${flash ? "flash" : ""}`} aria-label={`${s.coins} ${t("coins", "xu")}`}><span className="coin" aria-hidden="true">◉</span><b>{s.coins}</b></div>}
           <div className={`hintbar ${hot ? "hot" : ""} ${warning ? "danger" : ""}`} title={hint}>
             <span className="hint-copy">{hint}</span>
@@ -231,7 +263,7 @@ export function ResultCard({ s }: { s: Snap }) {
     <div className="scrim">
       <div className="card glass-strong stack" style={{ textAlign: "center" }}>
         <div>
-          <div className="eyebrow">{r.pass ? t("Level complete", "Hoàn thành màn") : t("Not quite", "Chưa đạt")}</div>
+          <div className="eyebrow">{r.pass ? (lv.finale ? t("Chapter 02 complete", "Hoàn thành Chương 02") : t("Level complete", "Hoàn thành màn")) : t("Not quite", "Chưa đạt")}</div>
           <h2>{game.lt(lv.name)}</h2>
         </div>
         <div className="bigstars">
@@ -284,6 +316,7 @@ export function GuideCard({ s }: { s: Snap }) {
     [t("Mass", "Khối lượng"), `${P.mass.toFixed(1)}`],
     [t("Air drag", "Cản gió"), P.air > 0.6 ? t("floaty", "bay lơ lửng") : P.air > 0.2 ? t("light", "nhẹ") : t("falls fast", "rơi nhanh")],
     [t("Splash", "Độ bắn"), `${Math.round(P.splash * 100)}%`],
+    [t("Wind catch", "Hứng gió"), SAIL[k] < 0.2 ? t("steady", "vững") : SAIL[k] < 0.8 ? t("light", "ít") : t("sail", "như buồm")],
   ];
   if (rules.radius) facts.push([t("Radius", "Bán kính"), `${rules.radius}`]);
   if (rules.fuse) facts.push([t("Fuse", "Ngòi"), `${rules.fuse}s`]);
@@ -315,6 +348,10 @@ export function GuideCard({ s }: { s: Snap }) {
             "nhấn giữ đồ chơi trong khay rồi kéo lên ao. Nó đung đưa theo tay bạn, vòng chấm cho biết chính xác điểm rơi. Vẩy nhanh để ném xa hơn; thả lên khay để huỷ. Vật càng nặng, nước bắn càng mạnh.",
           )}
           {!unlocked && ""}
+          <br /><b>{t("In the wind", "Khi có gió")}:</b> {t(
+            "light toys drift and curve in the air; pebbles and bowling balls fly true. The dotted ring already includes the wind. On the water, big balls resist the breeze and small ones sail away. A duck or sponge breaks the wind behind it.",
+            "đồ nhẹ bị thổi lệch khi bay; đá cuội và bóng bowling bay thẳng. Vòng chấm đã tính cả gió. Trên mặt nước, bóng lớn chống gió tốt còn bóng nhỏ bị cuốn đi. Vịt hoặc bọt biển che gió cho vùng phía sau.",
+          )}
         </div>
         <button className="btn-primary" onClick={() => game.closeGuide()}>{t("Got it", "Đã hiểu")}</button>
       </div>

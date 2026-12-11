@@ -1,12 +1,17 @@
 import { GRID, OX, OZ } from "../engine/water";
+import { WIND_H, WIND_W, WIND_Z0 } from "../engine/wind";
 
 const FIELD_FN = `
 vec4 field(vec2 p){
   vec2 f=(p-vec2(${OX.toFixed(6)},${OZ.toFixed(6)}))/${GRID.dx.toFixed(7)};
   f=clamp(f,vec2(0),vec2(${GRID.nx - 1}.0,${GRID.nz - 1}.0)-.001);
+#ifdef RIPPLE_FLOAT_LINEAR
+  return texture(uField,(f+vec2(.5))/vec2(${GRID.nx}.0,${GRID.nz}.0));
+#else
   ivec2 i=ivec2(f);
   vec2 t=fract(f);
   return mix(mix(texelFetch(uField,i,0),texelFetch(uField,i+ivec2(1,0),0),t.x),mix(texelFetch(uField,i+ivec2(0,1),0),texelFetch(uField,i+ivec2(1,1),0),t.x),t.y);
+#endif
 }`;
 
 export const vertWater = `#version 300 es
@@ -24,6 +29,10 @@ uniform vec2 uCenter,uHalf;
 uniform float uTime,uCalm;
 uniform int uZN,uHN,uBN,uRN;
 uniform vec4 uZones[3],uHoles[6],uBodies[40],uRings[16];
+uniform sampler2D uWind;
+uniform float uWindOn;
+uniform int uTN;
+uniform vec4 uTer[8];
 uniform float uLift[40],uHoleOpen[6];
 uniform vec2 uZR[3];
 uniform vec3 uHC[6];
@@ -74,6 +83,36 @@ void main(){
   vec2 idle=vec2(noise(q1+3.1)-noise(q1-3.1)+.5*(noise(q2+1.7)-noise(q2-1.7)),noise(q1.yx+8.)-noise(q1.yx-8.)+.5*(noise(q2.yx+5.)-noise(q2.yx-5.)))*.05;
   idle*=1.+min(0.,w.r);
   vec2 grad=w.gb+idle;
+  // ---- Breeze: the same air the simulation uses roughens the surface below the grid resolution ----
+  float rough=0.,wlap=0.,wfoam=0.;
+  if(uWindOn>.5){
+    vec4 wt=texture(uWind,clamp((p-vec2(${OX.toFixed(5)},${WIND_Z0.toFixed(5)}))/vec2(${WIND_W.toFixed(5)},${WIND_H.toFixed(5)}),.001,.999));
+    float wU=length(wt.xy);
+    vec2 wd=wU>1e-3?wt.xy/wU:vec2(1.,0.);
+    float fetch=wt.z,turb=wt.w;
+    float s=dot(p,wd),q=dot(p,vec2(-wd.y,wd.x));
+    // cat's paws: patches of ruffled water born in gusts and carried by the air
+    float paws=noise(vec2(s*.5-uTime*wU*.38,q*.75)+7.3)*.75+noise(vec2(s*1.3-uTime*wU*.5,q*1.9)+3.1)*.25;
+    paws=smoothstep(.26,.74,paws+.32*turb);
+    float gate=smoothstep(.45,2.4,wU)*(.3+.7*fetch);
+    float amp=gate*mix(.4,1.,paws)*(.8+.14*min(wU,6.));
+    vec2 cg=vec2(0.);
+    // three capillary-gravity trains (about 0.42, 0.22 and 0.12 units), spread around the wind and warped so crests break up
+    for(int i=0;i<3;i++){
+      float fi=float(i);
+      float k=15.+fi*14.+fi*fi*4.;
+      float c=1.5+fi*.8+wU*.16;
+      float ang=(fi-1.)*.4+.9*(noise(vec2(s*.35+fi*5.,q*.4-uTime*.15))-.5);
+      vec2 di=vec2(wd.x*cos(ang)-wd.y*sin(ang),wd.x*sin(ang)+wd.y*cos(ang));
+      float ph=k*(dot(p,di)-c*uTime*.3)+3.2*noise(p*1.9+fi*9.1+uTime*.1);
+      float a=amp*.05/(1.+fi*.7);
+      cg+=di*a*cos(ph);
+      wlap-=a*k*sin(ph);
+    }
+    grad+=cg;
+    rough=clamp(gate*(.35+.65*paws)*min(1.,wU/4.)+turb*.1*gate,0.,1.);
+    wfoam=smoothstep(.74,.95,noise(vec2(s*2.1-uTime*wU*.55,q*9.)))*smoothstep(4.6,7.4,wU)*paws*fetch;
+  }
   // rings (cosmetic returns of falling spray)
   float ringSh=0.;
   for(int i=0;i<16;i++){
@@ -82,6 +121,7 @@ void main(){
     float d=length(p-rg.xy);
     float rad=rg.z*2.4+.05;
     float m=d-rad;
+    if(abs(m)>.32)continue; // Gaussian tail < 3e-12
     float k=exp(-m*m*260.)*rg.w*exp(-rg.z*2.2);
     grad+=normalize(p-rg.xy+1e-4)*k*sin(m*60.)*.35;
     ringSh+=k;
@@ -103,7 +143,7 @@ void main(){
   vec3 col=bed*vec3(.90,1.04,1.07);
   float e=.21;
   float lap=(field(p+vec2(e,0)).g-field(p-vec2(e,0)).g+field(p+vec2(0,e)).b-field(p-vec2(0,e)).b)/(2.*e);
-  float caustic=clamp(1.-lap*.34,.4,1.9);
+  float caustic=clamp(1.-(lap+wlap*.11)*.34,.4,1.9);
   float cp=caust(p*.9+off*3.,uTime*.55);
   col*=caustic*(.9+.02*sin(p.x*6.+p.y*3.+uTime*.6));
   col+=vec3(.55,.9,.85)*cp*.17*(.6+.6*caustic);
@@ -112,11 +152,14 @@ void main(){
   // sky + sun reflection
   vec3 sk=skyCol(r,sun,p);
   col=mix(col,sk*vec3(.95,1.,1.02),clamp(F*1.25,0.,.8));
-  float spec=pow(max(dot(r,sun),0.),140.);
-  col+=vec3(1.,.97,.9)*spec*.55;
+  col=mix(col,col*vec3(.9,.97,1.),rough*.5);
+  float spec=pow(max(dot(r,sun),0.),mix(140.,52.,rough));
+  col+=vec3(1.,.97,.9)*spec*mix(.55,.44,rough);
   // sparkle glints on the micro-ripples
-  float glint=pow(max(dot(normalize(vec3(-grad.x*3.,1.,-grad.y*3.)),normalize(sun+V)),0.),900.);
-  col+=vec3(1.)*glint*.55*(1.-uCalm*.4);
+  float glintDot=max(dot(normalize(vec3(-grad.x*3.,1.,-grad.y*3.)),normalize(sun+V)),0.);
+  float glint=pow(glintDot,900.);
+  col+=vec3(1.)*glint*.55*(1.-uCalm*.4)*(1.+rough*1.2);
+  col+=vec3(1.,.98,.92)*pow(glintDot,240.)*rough*.3;
   col+=vec3(.07,.12,.10)*max(w.r,0.)*.8;
   col*=1.+min(w.r,0.)*.3;
   col+=vec3(.7,.95,1.)*ringSh*.32;
@@ -126,11 +169,20 @@ void main(){
     vec4 b=uBodies[i];
     float lf=uLift[i];
     vec2 o=vec2(.29,.26)*(1.+lf*.55);
-    float d=length(p-(b.xy+o));
+    vec2 delta=p-(b.xy+o);
     float soft=b.z*(.35+lf*.5),far=b.z*(1.5+lf*1.4);
-    col*=1.-.46*b.w*(1.-smoothstep(soft,far,d))/(1.+lf*.7);
-    float m=abs(length(p-b.xy)-b.z*.96);
-    col+=vec3(.55,.82,.84)*exp(-m*m*310.)*.19*b.w*step(lf,.05);
+    if(dot(delta,delta)<far*far){
+      float d=length(delta);
+      col*=1.-.46*b.w*(1.-smoothstep(soft,far,d))/(1.+lf*.7);
+    }
+    // The original meniscus is zero for flying objects and below 4e-13
+    // beyond this support radius. No visible shadow or reflection is culled.
+    vec2 md=p-b.xy;
+    float mr=b.z*.96;
+    if(lf<=.05 && dot(md,md)<(mr+.31)*(mr+.31)){
+      float m=abs(length(md)-mr);
+      if(m<=.31)col+=vec3(.55,.82,.84)*exp(-m*m*310.)*.19*b.w;
+    }
   }
   // whirlpool drains
   for(int i=0;i<6;i++){
@@ -141,6 +193,7 @@ void main(){
     float R=h.z*open;
     float rr=length(d);
     float q=rr/max(R,1e-3);
+    if(q>2.6)continue; // all drain contributions are zero or below 2e-18
     float ang=atan(d.y,d.x);
     float sw=sin(ang*3.-q*11.+uTime*(-2.1)+q*q*5.);
     float sw2=sin(ang*5.+q*17.-uTime*3.1);
@@ -158,14 +211,31 @@ void main(){
     col+=uHC[i]*spiral*.10*smoothstep(1.7,1.,q)*smoothstep(.85,1.,q)*open;
   }
   // gently animated light-line marking the play area (no physical walls)
-  float stripe=pow(.5+.5*sin(atan(p.y,p.x)*62.+length(p)*10.-uTime*.4),2.);
-  float line=exp(-sd*sd*2200.)*(.3+.22*stripe);
-  col=mix(col,vec3(.89,1.,.91),line);
+  if(abs(sd)<.15){
+    float stripe=pow(.5+.5*sin(atan(p.y,p.x)*62.+length(p)*10.-uTime*.4),2.);
+    float line=exp(-sd*sd*2200.)*(.3+.22*stripe);
+    col=mix(col,vec3(.89,1.,.91),line);
+  }
   // foam: lacy noise gated by the simulated whitewater amount
-  float fo=w.a;
-  float lace=fbm(p*9.+grad*4.+vec2(uTime*.05));
-  float foamA=smoothstep(.18,.75,fo*1.15+(lace-.5)*.7*fo)*smoothstep(.04,.2,fo);
-  col=mix(col,vec3(.93,.985,1.)*(.88+.12*lace),clamp(foamA*.82,0.,1.));
+  // landscape: shallows glow, spent waves lap the shore, and the ring of foam breathes with the surf
+  for(int i=0;i<8;i++){
+    if(i>=uTN)break;
+    vec4 tr=uTer[i];
+    float td=length(p-tr.xy)-tr.z;
+    if(td>.95)continue; // shoreline foam tail < 8e-22
+    float shal=smoothstep(.95,-.05,td);
+    col=mix(col,col*vec3(.78,1.05,.98)+vec3(.04,.1,.08),shal*(tr.w>1.5?.2:.45));
+    float lap2=.5+.5*sin(uTime*1.3+atan(p.y-tr.y,p.x-tr.x)*3.+tr.x*2.);
+    w.a=max(w.a,exp(-pow((td-.02)*7.5,2.))*(.35+.35*lap2)*step(0.,td));
+  }
+  float fo=min(1.,w.a+wfoam*.55);
+  // The second smoothstep is exactly zero here; avoid four noise octaves
+  // on pixels that cannot display foam. At visible foam, shading is unchanged.
+  if(fo>.04){
+    float lace=fbm(p*9.+grad*4.+vec2(uTime*.05));
+    float foamA=smoothstep(.18,.75,fo*1.15+(lace-.5)*.7*fo)*smoothstep(.04,.2,fo);
+    col=mix(col,vec3(.93,.985,1.)*(.88+.12*lace),clamp(foamA*.82,0.,1.));
+  }
   float vign=1.-.22*pow(length((vUV-.5)*vec2(1.,.75))*1.2,2.);
   outColor=vec4(clamp(col*vign,0.,1.),1.);
 }`;

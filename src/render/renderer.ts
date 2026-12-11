@@ -8,6 +8,8 @@ import modelsRaw from "../assets/models.json?raw";
 import { bootWaterUrl as bedURL } from "../boot";
 import { vertWater, fragWater, vertMesh, fragMesh, vertPart, fragPart } from "./shaders";
 import { orient, ident4, mul4, pivotRot, type M4 } from "./mat";
+import { WN, WZ } from "../engine/wind";
+import { Nature } from "./nature";
 
 interface Pack {
   data: string;
@@ -78,17 +80,35 @@ export class PondRenderer {
   ov: HTMLCanvasElement;
   g: WebGL2RenderingContext;
   ctx: CanvasRenderingContext2D;
-  wp: WebGLProgram; mp: WebGLProgram; pp: WebGLProgram;
+  wp!: WebGLProgram; mp!: WebGLProgram; pp!: WebGLProgram;
   loc = new Map<string, WebGLUniformLocation | null>();
-  quad: WebGLVertexArrayObject;
-  fieldTex: WebGLTexture; bedTex: WebGLTexture;
+  quad!: WebGLVertexArrayObject;
+  fieldTex!: WebGLTexture; bedTex!: WebGLTexture; windTex!: WebGLTexture;
+  nature = new Nature();
+  private windRev = -1;
+  private windWorld: World | null = null;
   fieldData = new Float32Array(GRID.nx * GRID.nz * 4);
   meshes = new Map<string, Mesh>();
   sphere!: Mesh;
-  partVAO: WebGLVertexArrayObject; partBuf: WebGLBuffer; partData = new Float32Array(2600 * 10);
+  partVAO!: WebGLVertexArrayObject; partBuf!: WebGLBuffer; partData = new Float32Array(2600 * 10);
   center = [0, 0]; half = [6, 10]; target = { c: [0, 0], h: [6, 10] }; fitKey = "";
   quality: "auto" | "high" | "low" = "auto";
-  adapt = 1;
+  // Keep the configured pixel density stable. Backpressure controls throughput,
+  // not image quality or simulation parameters.
+  private submitted: WebGLSync | null = null;
+  private fenceSupported = true;
+  private fieldWorld: World | null = null;
+  private fieldRev = -1;
+  private generation = 0;
+  private restoreTimer = 0;
+  private bedImage = new Image();
+  private linearField = false;
+  framesSubmitted = 0;
+  framesDeferred = 0;
+  resizeCount = 0;
+  recovering = false;
+  recoveryError = false;
+  get blocked() { return this.lost || this.recovering || this.recoveryError || this.g.isContextLost(); }
   time = 0;
   parts: Particle[] = [];
   ghosts: Ghost[] = [];
@@ -114,8 +134,68 @@ export class PondRenderer {
     if (!g) throw new Error("WebGL2 is required");
     this.g = g;
     this.ctx = overlay.getContext("2d")!;
-    this.wp = this.compile(vertWater, fragWater);
-    this.mp = this.compile(vertMesh, fragMesh);
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      this.lost = true;
+      this.recovering = true;
+      this.bedReady = false;
+      this.submitted = null; // all old GL objects are invalid after loss
+      this.generation++;
+      this.recoveryNotice(true);
+      window.clearTimeout(this.restoreTimer);
+      this.restoreTimer = window.setTimeout(() => {
+        if (this.lost && !document.hidden) this.failRecovery(new Error("WebGL context restoration timed out"));
+      }, 12000);
+    });
+    canvas.addEventListener("webglcontextrestored", () => {
+      window.clearTimeout(this.restoreTimer);
+      this.lost = false;
+      try { this.initGpu(); }
+      catch (error) { this.failRecovery(error); }
+    });
+    this.initGpu();
+  }
+
+  private recoveryNotice(show: boolean, failed = false) {
+    let el = document.getElementById("ripple-gpu-recovery");
+    if (!show) { el?.remove(); return; }
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "ripple-gpu-recovery";
+      el.setAttribute("role", "status");
+      Object.assign(el.style, {position:"fixed", inset:"0", zIndex:"95", display:"grid", placeItems:"center", background:"rgba(4,42,49,.64)", color:"#e8fff8", textAlign:"center", padding:"24px", font:"600 15px system-ui"});
+      document.body.appendChild(el);
+    }
+    const vi = document.documentElement.lang === "vi" || navigator.language.toLowerCase().startsWith("vi");
+    el.textContent = failed ? (vi ? "Không thể khôi phục mặt hồ." : "The pond could not be restored.") : (vi ? "Đang khôi phục mặt hồ…" : "Restoring the pond…");
+    if (failed) {
+      const b = document.createElement("button"); b.textContent = vi ? "Thử lại" : "Try again";
+      b.style.cssText="padding:12px 22px;background:#fff3c3;color:#073642;border-radius:14px;font-weight:700";
+      b.onclick=()=>location.reload(); el.appendChild(b);
+    }
+  }
+  private failRecovery(error: unknown) {
+    this.recoveryError = true;
+    this.lost = true;
+    this.recoveryNotice(true, true);
+    window.RIPPLE_BOOT?.fail();
+    console.error("RIPPLE renderer", error);
+  }
+  private initGpu() {
+    const g = this.g;
+    const generation = ++this.generation;
+    this.loc.clear(); this.meshes.clear();
+    this.submitted = null; this.fenceSupported = true;
+    this.fieldWorld = null; this.fieldRev = -1;
+    this.windWorld = null; this.windRev = -1;
+    this.bedReady = false; this.recoveryError = false;
+    // Same RGBA32F field and exact sample coordinates. If float filtering
+    // is unavailable, compile the original four-fetch interpolation.
+    this.linearField = !!g.getExtension("OES_texture_float_linear");
+    const fieldShader = (src: string) => this.linearField
+      ? src.replace("#version 300 es", "#version 300 es\n#define RIPPLE_FLOAT_LINEAR 1") : src;
+    this.wp = this.compile(vertWater, fieldShader(fragWater));
+    this.mp = this.compile(vertMesh, fieldShader(fragMesh));
     this.pp = this.compile(vertPart, fragPart);
     // fullscreen quad
     this.quad = g.createVertexArray()!;
@@ -130,26 +210,35 @@ export class PondRenderer {
     this.fieldTex = g.createTexture()!;
     g.activeTexture(g.TEXTURE0);
     g.bindTexture(g.TEXTURE_2D, this.fieldTex);
-    for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.NEAREST], [g.TEXTURE_MAG_FILTER, g.NEAREST], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]] as const) g.texParameteri(g.TEXTURE_2D, k, v);
+    for (const [k, v] of [[g.TEXTURE_MIN_FILTER, this.linearField ? g.LINEAR : g.NEAREST], [g.TEXTURE_MAG_FILTER, this.linearField ? g.LINEAR : g.NEAREST], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]] as const) g.texParameteri(g.TEXTURE_2D, k, v);
     g.texImage2D(g.TEXTURE_2D, 0, g.RGBA32F, GRID.nx, GRID.nz, 0, g.RGBA, g.FLOAT, this.fieldData);
     this.bedTex = g.createTexture()!;
     g.activeTexture(g.TEXTURE1);
     g.bindTexture(g.TEXTURE_2D, this.bedTex);
     g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 1, 1, 0, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array([15, 110, 119, 255]));
     for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]] as const) g.texParameteri(g.TEXTURE_2D, k, v);
-    const im = new Image();
-    im.onload = () => {
-      if (this.lost) { window.RIPPLE_BOOT?.fail(); return; }
+    // Chapter 02: the air itself, as a texture the water shader samples (RGBA16F, bilinear)
+    this.windTex = g.createTexture()!;
+    g.activeTexture(g.TEXTURE2);
+    g.bindTexture(g.TEXTURE_2D, this.windTex);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA16F, WN, WZ, 0, g.RGBA, g.FLOAT, new Float32Array(WN * WZ * 4));
+    for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]] as const) g.texParameteri(g.TEXTURE_2D, k, v);
+    g.activeTexture(g.TEXTURE0);
+    const im = this.bedImage;
+    const uploadBed = () => {
+      if (this.lost || generation !== this.generation) return;
       try {
         g.activeTexture(g.TEXTURE1);
         g.bindTexture(g.TEXTURE_2D, this.bedTex);
         g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, im);
         this.bedReady = true;
         window.RIPPLE_BOOT?.step(3, navigator.language.toLowerCase().startsWith("vi") ? "Đang đánh thức mặt nước" : "Waking the water");
-      } catch (error) { window.RIPPLE_BOOT?.fail(); console.error(error); }
+      } catch (error) { this.failRecovery(error); }
     };
-    im.onerror = () => window.RIPPLE_BOOT?.fail();
-    im.src = bedURL;
+    im.onload = uploadBed;
+    im.onerror = () => this.failRecovery(new Error("Water texture failed to decode"));
+    if (im.complete && im.naturalWidth) uploadBed();
+    else if (!im.src) im.src = bedURL;
     this.sphere = this.makeSphere();
     // particles
     this.partVAO = g.createVertexArray()!;
@@ -162,7 +251,21 @@ export class PondRenderer {
       g.enableVertexAttribArray(l);
       g.vertexAttribPointer(l, n, g.FLOAT, false, 40, off * 4);
     }
-    canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); this.lost = true; window.RIPPLE_BOOT?.fail(); });
+  }
+
+  /** Never block on the driver and never queue another expensive full-resolution
+   * pass while the previous one is outstanding. Physics and FX still advance. */
+  private canSubmit() {
+    if (this.lost || this.g.isContextLost()) return false;
+    if (!this.submitted) return true;
+    const g = this.g;
+    const state = g.clientWaitSync(this.submitted, 0, 0);
+    if (state === g.TIMEOUT_EXPIRED) { this.framesDeferred++; return false; }
+    g.deleteSync(this.submitted); this.submitted = null;
+    // Some implementations cannot poll fences. Let the browser pace those
+    // contexts; don't deadlock or call finish() on the main thread.
+    if (state === g.WAIT_FAILED) this.fenceSupported = false;
+    return !g.isContextLost();
   }
 
   private compile(vs: string, fs: string) {
@@ -175,10 +278,12 @@ export class PondRenderer {
       return o;
     };
     const p = g.createProgram()!;
-    g.attachShader(p, sh(g.VERTEX_SHADER, vs));
-    g.attachShader(p, sh(g.FRAGMENT_SHADER, fs));
+    const v = sh(g.VERTEX_SHADER, vs), f = sh(g.FRAGMENT_SHADER, fs);
+    g.attachShader(p, v); g.attachShader(p, f);
     g.linkProgram(p);
-    if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(p) || "link");
+    const ok = g.getProgramParameter(p, g.LINK_STATUS), log = g.getProgramInfoLog(p);
+    g.detachShader(p, v); g.detachShader(p, f); g.deleteShader(v); g.deleteShader(f);
+    if (!ok) { g.deleteProgram(p); throw new Error(log || "link"); }
     return p;
   }
   private U(p: WebGLProgram, n: string) {
@@ -298,11 +403,16 @@ export class PondRenderer {
 
   resize() {
     const c = this.canvas;
-    const d = Math.min(window.devicePixelRatio || 1, this.quality === "high" ? 2 : this.quality === "low" ? 0.8 : 1.5) * (this.quality === "auto" ? this.adapt : 1);
+    const d = Math.min(window.devicePixelRatio || 1, this.quality === "high" ? 2 : this.quality === "low" ? 0.8 : 1.5);
     const W = Math.max(1, Math.round(c.clientWidth * d)), H = Math.max(1, Math.round(c.clientHeight * d));
     this.w = c.clientWidth; this.h = c.clientHeight; this.dpr = d;
-    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-    if (this.ov.width !== W || this.ov.height !== H) { this.ov.width = W; this.ov.height = H; }
+    if (c.width !== W || c.height !== H) {
+      if (c.width !== W) c.width = W;
+      if (c.height !== H) c.height = H;
+      this.resizeCount++;
+    }
+    if (this.ov.width !== W) this.ov.width = W;
+    if (this.ov.height !== H) this.ov.height = H;
     this.g.viewport(0, 0, W, H);
   }
 
@@ -310,6 +420,8 @@ export class PondRenderer {
     this.world = w;
     this.parts.length = 0; this.ghosts.length = 0; this.popups.length = 0; this.flashes.length = 0; this.rings.length = 0;
     this.wob.clear(); this.poses.clear(); this.fitKey = "";
+    this.nature.setWorld(w); this.windRev = -1;
+    this.fieldWorld = null; this.fieldRev = -1;
     this.holeOpen = w ? w.holes.map(() => 0) : [];
     this.shake = 0;
   }
@@ -462,6 +574,16 @@ export class PondRenderer {
         case "buoyhit":
           this.droplets(e.x, e.z, 3, 0.8, 1.6, 0.05, 0.045);
           break;
+        case "puff":
+          for (let i = 0; i < 7; i++) this.emit({ x: e.x + rnd(-0.2, 0.2), y: e.y + 0.9 + rnd(-0.15, 0.2), z: e.z + rnd(-0.2, 0.2), vx: e.dx * rnd(1, 2.4) + rnd(-0.3, 0.3), vz: e.dz * rnd(1, 2.4) + rnd(-0.3, 0.3), vy: rnd(-0.2, 0.3), size: rnd(0.4, 0.8), life: rnd(0.35, 0.6), kind: 3, col: [1, 1, 1, 0.3], g: 0, drag: 3 });
+          break;
+        case "catch":
+          if (e.inside) this.pop(e.x, e.z - 0.4, lang === "vi" ? "bắt được!" : "caught!", "#c8fff0", 17, 1.1, 30);
+          else this.pop(Math.max(-HX + 2, Math.min(HX - 2, e.x)), e.z, lang === "vi" ? "trôi xa" : "drifted", "#ffb0b8", 15, 1.1, 24);
+          break;
+        case "terrainhit":
+          this.droplets(e.x, e.z, 4, 0.9, 1.7, 0.1, 0.05);
+          break;
         case "spawn":
           this.flashes.push({ x: e.x, z: e.z, t: 0, life: 0.5, color: COLORS[e.color].hex, r: 0.8, kind: "ring" });
           break;
@@ -512,6 +634,8 @@ export class PondRenderer {
       o.ph = o.t * 22;
       if (o.t > 1.1) this.wob.delete(id);
     }
+    this.nature.setView(this.center[0], this.center[1], this.half[0], this.half[1]);
+    this.nature.update(dt, this.time);
     this.shake *= Math.exp(-dt * 6);
     this.flashT = Math.max(0, this.flashT - dt);
     // hole whirlpools open up when the level starts
@@ -531,6 +655,8 @@ export class PondRenderer {
 
   // ---------- drawing ----------
   private uploadField(w: World) {
+    if (this.fieldWorld === w && this.fieldRev === w.water.revision) return;
+    this.fieldWorld = w; this.fieldRev = w.water.revision;
     const { h, gx, gz, foam } = w.water;
     const d = this.fieldData;
     for (let i = 0, j = 0; i < h.length; i++, j += 4) {
@@ -540,6 +666,18 @@ export class PondRenderer {
     g.activeTexture(g.TEXTURE0);
     g.bindTexture(g.TEXTURE_2D, this.fieldTex);
     g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, GRID.nx, GRID.nz, g.RGBA, g.FLOAT, d);
+  }
+
+  private uploadWind(w: World) {
+    const g = this.g;
+    if (!w.wind) return;
+    if (this.windWorld === w && this.windRev === w.wind.revision) return;
+    this.windWorld = w;
+    this.windRev = w.wind.revision;
+    g.activeTexture(g.TEXTURE2);
+    g.bindTexture(g.TEXTURE_2D, this.windTex);
+    g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, WN, WZ, g.RGBA, g.FLOAT, w.wind.data);
+    g.activeTexture(g.TEXTURE0);
   }
 
   private drawMesh(m: Mesh, o: {
@@ -606,16 +744,21 @@ export class PondRenderer {
   }
 
   render(w: World, dt: number, ui: FrameUI, now: number) {
-    if (this.lost) return;
+    if (this.lost || this.recoveryError || this.g.isContextLost()) return;
+    if (this.recovering && !this.bedReady) return;
     this.time = now;
-    this.resize();
-    this.fit(w, ui.insets, ui.mode);
     const evs = w.events;
     w.events = [];
     this.consume(evs, w);
     this.updateFx(Math.min(dt, 0.05), w);
+    // Poll before resize/upload/draw. All simulated events above are consumed
+    // even on a deferred presentation frame.
+    if (!this.canSubmit()) return;
+    this.resize();
+    this.fit(w, ui.insets, ui.mode);
     const g = this.g;
     this.uploadField(w);
+    this.uploadWind(w);
     const cam = [this.center[0] + (Math.random() - 0.5) * this.shake * 0.5, this.center[1] + (Math.random() - 0.5) * this.shake * 0.5];
 
     // ----- water pass -----
@@ -653,7 +796,11 @@ export class PondRenderer {
     let bn = 0;
     const addShadow = (x: number, z: number, r: number, a: number, l: number) => { if (bn < 40) { bf.set([x, z, r, a], bn * 4); lift[bn] = l; bn++; } };
     for (const b of w.bodies) addShadow(b.x, b.z, b.r, b.sink ? 1 - b.sink : 1, Math.max(0, b.y + (b.kind === "frog" && b.air ? b.y : 0)));
-    for (const a of w.air) if (a.delay <= 0) addShadow(a.x, a.z, FLY_R[a.kind as ObjKind] ?? a.r, 0.9, a.y);
+    for (const a of w.air) if (a.delay <= 0) {
+      addShadow(a.x, a.z, FLY_R[a.kind as ObjKind] ?? a.r, 0.9, a.y);
+      if (a.chute > 0) addShadow(a.x + a.sw * 0.5, a.z, a.chute * 0.95, 0.55, a.y + 1.3);
+    }
+    for (const t of w.terrain) addShadow(t.x, t.z, t.r * (t.kind === "reeds" ? 0.8 : 0.9), t.kind === "reeds" ? 0.28 : 0.6, 0.5);
     if (ui.held) addShadow(ui.held.x, ui.held.z, FLY_R[ui.held.kind] * ui.held.scale, 0.9, ui.held.y);
     g.uniform1i(this.U(wp, "uBN"), bn);
     g.uniform4fv(this.U(wp, "uBodies[0]"), bf);
@@ -662,6 +809,16 @@ export class PondRenderer {
     this.rings.forEach((r, i) => rf.set([r.x, r.z, r.t, r.s], i * 4));
     g.uniform1i(this.U(wp, "uRN"), this.rings.length);
     g.uniform4fv(this.U(wp, "uRings[0]"), rf);
+    g.activeTexture(g.TEXTURE2); g.bindTexture(g.TEXTURE_2D, this.windTex);
+    g.uniform1i(this.U(wp, "uWind"), 2);
+    g.uniform1f(this.U(wp, "uWindOn"), w.wind ? 1 : 0);
+    const tf = new Float32Array(32);
+    const ts = w.terrain.slice(0, 8);
+    ts.forEach((t, i) => tf.set([t.x, t.z, t.r, t.kind === "rock" ? 1 : t.kind === "reeds" ? 2 : 3], i * 4));
+    g.uniform1i(this.U(wp, "uTN"), ts.length);
+    g.uniform4fv(this.U(wp, "uTer[0]"), tf);
+    g.activeTexture(g.TEXTURE0);
+    g.bindTexture(g.TEXTURE_2D, this.fieldTex);
     g.bindVertexArray(this.quad);
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
 
@@ -710,8 +867,20 @@ export class PondRenderer {
 
     // ----- particles -----
     this.drawParticles(w, now);
+    if (this.fenceSupported) {
+      this.submitted = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (this.submitted) g.flush();
+    }
+    this.framesSubmitted++;
     this.drawOverlay(w, ui, now);
+    if (this.recovering && this.bedReady && !g.isContextLost()) {
+      this.recovering = false;
+      this.recoveryNotice(false);
+    }
     // poses cache for ghost spawning
+    // The cache is only needed for live bodies and their immediate departure
+    // events (consumed before this pass). Do not retain dead bodies indefinitely.
+    for (const id of this.poses.keys()) if (!seen.has(id)) this.poses.delete(id);
     for (const b of w.bodies) this.poses.set(b.id, { kind: b.kind, x: b.x, z: b.z, y: b.y, yaw: b.yaw, r: b.r, color: b.color, tier: b.tier });
   }
 
@@ -855,6 +1024,7 @@ export class PondRenderer {
     const ppu = this.pxPerUnit;
     const vi = ui.lang === "vi";
     void vi;
+    if (w.wind) this.nature.draw(c, P, ppu, now, this.w, this.h);
     // hole badges: shape + size tier so the goal is readable at a glance
     for (const h of w.holes) {
       const p = P(h.x, h.z + h.R + 0.05);
@@ -969,6 +1139,7 @@ export class PondRenderer {
       }
       c.restore();
     }
+    if (w.wind) this.nature.drawChutes(c, P, ppu, now);
     // flashes
     for (const f of this.flashes) {
       const k = f.t / f.life, p = P(f.x, f.z);

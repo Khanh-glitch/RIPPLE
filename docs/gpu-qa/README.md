@@ -1,0 +1,13 @@
+# BREEZE GPU stability / fidelity pass
+
+Base: RIPPLE main `5388241294589cbc5fbd61a2a714659dfeee94cf`. Integration package keeps the original README, assets, and original chapter's progression. All submitted BREEZE mechanics, scenery, audio, levels, and source changes are retained; supplied `docs/evidence` images are pre-fix evidence, not new post-fix screenshots.
+
+Changes: eliminate invisible fragment-shader work using conservative Gaussian support bounds and exact zero-foam gating; preserve original manual interpolation and optionally use equivalent full-float hardware bilinear filtering when supported. All texture and grid dimensions unchanged. Prevent unstable automatic render-target reallocations by keeping existing quality-setting DPR ceilings fixed; never automatically reduce resolution. Non-blocking GPU fences limit queued work to one submitted frame. CPU simulation and effects continue while presentation is deferred; weak hardware may present fewer frames. Cache field uploads by revision and keep the original wind forcing schedule fixed at every second physics tick. Restore GL objects on context restoration, without resetting the world; pause input and physics during loss. Fix the end-state wind tick clock and cache static vegetation sort order. Keep all original assets byte-identical.
+
+Verification in this environment:
+- 11/11 original levels: identical hashes of full height, velocity, gradient and foam arrays, body positions/velocities/tier/color, score, coins, phase and clock after 1500 seeded steps against the main engine blobs. The main engine blobs were independently matched to GitHub by Git SHA-1.
+- All 9 new levels: 240-step smoke test, sampled water heights finite; this does NOT prove full completion or three-star solvability.
+- OpenGL ES 3.2 Mesa llvmpipe, 400 x 640 water pass, real engine snapshots for levels 1, 12, 15, 16, 20: 100% exact RGBA8 channels in the manual interpolation variant; hardware bilinear variant differed by <=2/255 per channel, 99.35% or more channels exactly equal. Same full shader features and same water texture. All shader programs linked, zero GL errors on measured water passes. Timings are software-rendered water-pass timings only, not phone FPS.
+- Targeted TypeScript type check with temporary declarations for missing packages; all 19 TS/TSX modules transpile without syntax errors. Browser WebGL2 unavailable and npm dependencies not cached; full Vite build, actual context-loss recovery, Safari/phone hardware profiling and end-to-end visual QA remain unverified. No claim that all GPU resets are eliminated.
+
+See `water-shader-ab.json` and `chapter-smoke.json`.

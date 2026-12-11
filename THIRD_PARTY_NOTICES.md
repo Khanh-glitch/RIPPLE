@@ -26,3 +26,10 @@ Required license texts are kept in `licenses/`. Historical implementation notes 
 | Sonicquinn       | https://freesound.org/people/Sonicquinn/sounds/528421/                                                      |
 | lori.mortimer    | https://freesound.org/people/lori.mortimer/sounds/707618/                                                   |
 | craigsmith       | https://freesound.org/people/craigsmith/sounds/438850/                                                      |
+
+## Chapter 02 — Breeze
+
+No third-party code, models, fonts or recordings were added for this chapter. Wind, parachute and chime audio are synthesised
+at runtime with the Web Audio API (the pink-noise filter uses Paul Kellet's published coefficients). The wind-wave model,
+fetch growth, wind shadow and shading are original implementations informed by the published literature on wind-generated
+waves (Phillips, Miles) and real-time ocean rendering; no source code from those works is included. See `docs/chapter-02-breeze.md`.

@@ -173,7 +173,10 @@ export type Cond =
   | { k: "time"; v: number } // seconds left at the end
   | { k: "clear" } // every ball resolved
   | { k: "object"; kind: ObjKind; v: number } // landed/used object
-  | { k: "assist"; kind: ObjKind; v: number }; // banked balls affected by the object
+  | { k: "assist"; kind: ObjKind | "wind"; v: number } // banked balls affected by the object (or carried by wind)
+  | { k: "assists"; v: number } // banked balls helped by any toy
+  | { k: "lee"; v: number } // balls banked after resting in a wind shadow
+  | { k: "gift"; v: number }; // parachuted toys that changed the outcome
 export interface BallDef {
   x: number;
   z: number;
@@ -185,6 +188,52 @@ export interface HoleDef {
   z: number;
   c: number;
   t: number;
+}
+// ---------- Wind (chapter 02) — pure data, consumed by engine/wind.ts ----------
+/** A travelling gust front. `lane` limits it to a strip [centre, half-width] across the wind direction. */
+export interface GustDef {
+  at: number; // game-clock second the front enters the lake
+  amp: number; // peak extra wind speed
+  width?: number;
+  speed?: number; // front travel speed (units/s)
+  dir?: number;
+  lane?: [number, number];
+}
+/** A region with its own wind direction (cross-winds, channelled flow). Speed = base*gain + add. */
+export interface StreamDef {
+  shape: ZonePrim;
+  dir: number;
+  gain: number;
+  add: number;
+  soft?: number;
+}
+export interface WindDef {
+  dir: number; // radians; the wind blows toward (cos, sin) in (x, z)
+  keys: [number, number][]; // [game second, base speed]
+  dirKeys?: [number, number][];
+  loop?: number;
+  gusts?: GustDef[];
+  auto?: { every: [number, number]; amp: [number, number]; width: number; speed: number; from?: number; until?: number };
+  streams?: StreamDef[];
+  turb?: number; // 0..1 background gustiness
+  forecast?: boolean; // show the forecast ribbon in the HUD
+}
+/** Landscape that blocks, shelters and absorbs. */
+export interface TerrainDef {
+  kind: "rock" | "isle" | "reeds";
+  x: number;
+  z: number;
+  r: number;
+  seed?: number;
+}
+/** Parachute drops (Level 15): toys float down on canopies carried by the wind. */
+export interface GiftPlan {
+  from: number;
+  every: [number, number];
+  kinds: ObjKind[]; // each is used exactly once per run (order shuffled)
+  x: [number, number];
+  z: [number, number];
+  altitude?: number;
 }
 export interface ModDef {
   type: "current" | "wind";
@@ -206,9 +255,14 @@ export interface LevelDef {
   unlocks?: ObjKind;
   camZ?: number;
   mods?: ModDef[];
+  wind?: WindDef;
+  terrain?: TerrainDef[];
+  gifts?: GiftPlan;
+  finale?: boolean; // let the lake exhale before the result card
 }
 export interface ChapterDef {
   id: number;
+  mood?: string;
   name: LText;
   tagline: LText;
   levels: LevelDef[];
@@ -296,3 +350,27 @@ export const TOOL_RULES = {
   frog: { hops: 3, reach: 2.0, kick: 3.1, jump: 2.6, wave: 0.62 },
   bowling: { radius: 3.3, gather: 1, life: 1.5, pull: 7.5, rebound: 0.18 },
 } as const;
+
+// ---------- Wind coupling constants (shared by simulation, prediction and UI) ----------
+export const WIND_RULES = {
+  /** surface drift: acceleration = drag * sail * |rel| * rel (rel = air velocity - body velocity) */
+  drag: 0.072,
+  /** toys in flight relax toward the local air velocity at this multiple of their air drag */
+  airRate: 1.25,
+  /** how fast a parachute follows the air */
+  chuteFollow: 1.7,
+  chuteFall: 1.15,
+  /** a canopy only drifts at this fraction of the air speed (it hangs, it does not sail) */
+  chuteWind: 0.3,
+};
+/** Wind catch (area / mass) of every body kind; balls scale down with tier (see sailOfBall). */
+export const SAIL: Record<ObjKind, number> = {
+  pebble: 0.1,
+  bowling: 0.05,
+  duck: 1.7,
+  sponge: 0.5,
+  bomb: 1.15,
+  fish: 0.85,
+  frog: 0.9,
+};
+export const sailOfBall = (t: number) => 1 / Math.pow(massOf(radiusOf(t)), 0.6);

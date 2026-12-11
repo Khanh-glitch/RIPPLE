@@ -1,6 +1,7 @@
 // Game controller: screens, world lifecycle, input (tap / drag-throw), audio + haptics, UI snapshot store.
 import { World, HAND_Y, THROW_MAX, predictLanding, type Ev, type Result } from "./engine/world";
 import { ALL_LEVELS } from "./engine/levels";
+import type { WindInfo } from "./engine/wind";
 import { OBJECTS, OBJ_ORDER, DT, type LevelDef, type ObjKind, L } from "./engine/defs";
 import { loadSave, writeSave, levelUnlocked, loadoutSlots, unlockedObjects, totalStars, nextLevelIdx, type Save } from "./engine/save";
 import { audio } from "./audio/audio";
@@ -38,6 +39,9 @@ export interface Snap {
   ballsLeft: number;
   fps: number;
   held: { valid: boolean; kind: ObjKind } | null;
+  wind: (WindInfo & { forecastOn: boolean; sheltered: number }) | null;
+  chutes: number;
+  giftsLeft: number;
 }
 
 const MENU: LevelDef = {
@@ -107,6 +111,7 @@ class Game {
   fps = 60;
   frames = 0;
   fpsT = 0;
+  private lastPresented = 0;
   raf = 0;
   hint = "";
   hintSet = 0;
@@ -165,8 +170,18 @@ class Game {
       ballsLeft: w.aliveBalls().length + w.air.filter((a) => a.kind === "ball").length,
       fps: this.fps,
       held: h?.active ? { valid: h.valid, kind: h.kind } : null,
+      wind: this.windSnap(),
+      chutes: w.air.filter((a) => a.chute > 0).length,
+      giftsLeft: w.lv.gifts ? w.giftsLeft() : 0,
     };
     for (const f of this.listeners) f();
+  }
+
+  private windSnap(): Snap["wind"] {
+    const w = this.world;
+    const i = w.windInfo();
+    if (!i || this.screen === "home") return null;
+    return { ...i, forecastOn: !!w.lv.wind?.forecast, sheltered: w.wind ? w.wind.shelter(0, 0.5) : 0 };
   }
 
   condLabel(c: any): string {
@@ -182,7 +197,12 @@ class Game {
       case "time": return t(`${c.v}s to spare`, `Dư ${c.v} giây`);
       case "clear": return t("Clear every ball", "Dọn hết bóng");
       case "object": return t(`Use ${this.lt(OBJECTS[c.kind as ObjKind].name)} ×${c.v}`, `Dùng ${this.lt(OBJECTS[c.kind as ObjKind].name)} ×${c.v}`);
-      case "assist": return t(`${this.lt(OBJECTS[c.kind as ObjKind].name)} assists ×${c.v}`, `${this.lt(OBJECTS[c.kind as ObjKind].name)} hỗ trợ ×${c.v}`);
+      case "assist":
+        if (c.kind === "wind") return t(`Wind carries ×${c.v}`, `Gió đưa bóng ×${c.v}`);
+        return t(`${this.lt(OBJECTS[c.kind as ObjKind].name)} assists ×${c.v}`, `${this.lt(OBJECTS[c.kind as ObjKind].name)} hỗ trợ ×${c.v}`);
+      case "assists": return t(`Toy assists ×${c.v}`, `Đồ chơi hỗ trợ ×${c.v}`);
+      case "lee": return t(`Bank from a wind shadow ×${c.v}`, `Thu bóng từ vùng khuất gió ×${c.v}`);
+      case "gift": return t(`Catch ${c.v} parachutes in the pond`, `Đón ${c.v} chiếc dù vào hồ`);
     }
     return "";
   }
@@ -191,6 +211,7 @@ class Game {
     const w = this.world;
     const t = this.tr;
     if (this.hand?.active) return this.lt(OBJECTS[this.hand.kind].tip) + " · " + t("release to throw", "thả để ném");
+    if (this.screen === "play" && w.air.some((a) => a.chute > 0) && !this.hand?.active) return t("Tap a canopy to puff it away from your finger · watch its shadow", "Chạm vào tán dù để thổi nó tránh xa ngón tay · nhìn bóng của nó");
     if (this.commanding) return t("Tap the water to set the heading", "Chạm mặt nước để chỉ hướng");
     if (this.armed) return t(`Tap the water to drop ${this.lt(OBJECTS[this.armed].name)}`, `Chạm mặt nước để thả ${this.lt(OBJECTS[this.armed].name)}`);
     if (this.screen !== "play" || this.lab) return this.lab ? t("Water lab · drag toys onto the pond", "Phòng nghịch nước · kéo đồ chơi thả xuống ao") : "";
@@ -389,7 +410,7 @@ class Game {
     return this.renderer!.unproject(cx, cy);
   }
   onCanvasDown = (e: PointerEvent) => {
-    if (!e.isPrimary || !this.renderer) return;
+    if (!e.isPrimary || !this.renderer || this.renderer.blocked) return;
     // A living home pond: taps make real waves, but never affect campaign progress.
     if (this.screen === "home") {
       this.audioInit();
@@ -414,6 +435,12 @@ class Game {
         else this.commanding = null;
       }
       this.refresh();
+      return;
+    }
+    // 1b) a parachute in the air: puff it (free, rate-limited)
+    const chute = w.pickChute(p.x, p.z);
+    if (chute) {
+      if (w.puff(chute, p.x, p.z)) this.refresh();
       return;
     }
     // 2) interact with a floating toy
@@ -442,7 +469,7 @@ class Game {
 
   /** Called by the tray buttons (React) on pointerdown. */
   beginHold(kind: ObjKind, e: PointerEvent | React.PointerEvent, src: HTMLElement | null) {
-    if (this.screen !== "play" || this.paused || this.world.phase !== "run" || this.hand) return;
+    if (this.renderer?.blocked || this.screen !== "play" || this.paused || this.world.phase !== "run" || this.hand) return;
     if (!e.isPrimary) return;
     this.audioInit();
     const touch = e.pointerType !== "mouse";
@@ -455,6 +482,7 @@ class Game {
     return OBJECTS[k].cost;
   }
   onMove = (e: PointerEvent) => {
+    if (this.renderer?.blocked) { this.cancelHold(); return; }
     const h = this.hand;
     if (!h || h.pid !== e.pointerId) return;
     h.px = e.clientX; h.py = e.clientY;
@@ -475,6 +503,7 @@ class Game {
     return this.toWorld(h.px, h.py - off);
   }
   onUp = (e: PointerEvent) => {
+    if (this.renderer?.blocked) { this.cancelHold(); return; }
     const h = this.hand;
     if (!h || h.pid !== e.pointerId) return;
     this.hand = null;
@@ -538,7 +567,7 @@ class Game {
     h.sx += h.svx * dt; h.sz += h.svz * dt;
     h.yaw = -0.4 + Math.sin(now * 3.2) * 0.18 + h.vx * 0.05;
     const { tvx, tvz } = this.throwVel(h);
-    const land = predictLanding(h.kind, h.x, h.y, h.z, tvx, tvz);
+    const land = predictLanding(h.kind, h.x, h.y, h.z, tvx, tvz, this.world.windFn);
     h.land = land;
     const w = this.world;
     h.valid = w.canDrop(land.x, land.z) && w.coins >= this.cost(h.kind) && w.lv.objects.includes(h.kind) && w.phase === "run";
@@ -548,15 +577,24 @@ class Game {
   private frame(now: number) {
     const r = this.renderer;
     if (!r) return;
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const elapsed = Math.max(0, (now - this.last) / 1000);
+    const dt = Math.min(0.05, elapsed);
     this.last = now;
-    this.frames++;
-    this.fpsT += dt;
+    // Measure actual presented frames, not rAF callbacks or clamped physics dt.
+    this.frames = r.framesSubmitted;
+    this.fpsT += elapsed;
     if (this.fpsT > 0.7) {
-      this.fps = Math.round(this.frames / this.fpsT); this.frames = 0; this.fpsT = 0;
-      // adaptive resolution: keep the water silky on weak GPUs, creep back up when there is headroom
-      if (this.fps < 40) r.adapt = Math.max(0.5, r.adapt * 0.86);
-      else if (this.fps > 57 && r.adapt < 1) r.adapt = Math.min(1, r.adapt * 1.04);
+      this.fps = Math.round((this.frames - this.lastPresented) / this.fpsT);
+      this.lastPresented = this.frames; this.fpsT = 0;
+    }
+    // Pause the world during a lost context; resume the exact same world after
+    // restoration and texture re-upload. Do not fast-forward or consume the timer.
+    if (r.blocked) {
+      this.cancelHold();
+      this.updateWindAudio(now, false);
+      if (r.lost || r.recoveryError || !r.bedReady) return;
+      r.render(this.world, 0, this.ui, now / 1000);
+      return;
     }
     const w = this.world;
     const playing = this.screen === "play";
@@ -566,6 +604,7 @@ class Game {
       w.advance(dt);
       if (this.lab && w.coins < 12) w.coins = 60;
     }
+    this.updateWindAudio(now, running && playing && !this.paused);
     this.updateHand(dt, now / 1000);
     // events: audio / haptics / state transitions (renderer consumes the same array afterwards)
     if (w.events.length) this.handleEvents(w.events);
@@ -594,6 +633,31 @@ class Game {
       this.lastSnap = now;
       this.refresh();
     }
+  }
+
+  private lastWindAudio = 0;
+  private windAudioOn = false;
+  private updateWindAudio(now: number, live: boolean) {
+    if (now - this.lastWindAudio < 90) return;
+    this.lastWindAudio = now;
+    const w = this.world;
+    if (!live || !w.wind || this.lab) {
+      if (this.windAudioOn) {
+        audio.setWind(null);
+        this.windAudioOn = false;
+      }
+      return;
+    }
+    const info = w.wind.info(w.time, 1, 1);
+    const gp = w.wind.gustPan();
+    this.windAudioOn = true;
+    audio.setWind({
+      speed: info.speed + gp.amp * 0.15,
+      gust: Math.min(1, info.gust + gp.amp / 8),
+      pan: gp.amp > 0.4 ? gp.x / 6 : 0,
+      leaves: w.terrain.some((t) => t.kind === "reeds") ? 1 : 0.6,
+      shelter: w.wind.shelter(0, 0.5),
+    });
   }
 
   private ambientLife(dt: number, w: World) {
@@ -632,6 +696,18 @@ class Game {
         case "bonk": audio.play("bonk"); haptic(10); break;
         case "drift": audio.play("lost"); break;
         case "timeup": audio.play("tick"); break;
+        case "gust": {
+          const w = this.world;
+          const gp = w.wind?.gustPan();
+          audio.play("gust", { v: e.amp, pan: gp ? gp.x / 6 : 0 });
+          if (e.amp >= 3) haptic(8);
+          if (w.lv.finale) audio.play("chime", { tier: Math.min(10, Math.round(e.amp * 1.6)) });
+          break;
+        }
+        case "puff": audio.play("puff", { pan: (e.x || 0) / 6 }); haptic(6); break;
+        case "gift": audio.play("chute", { pan: (e.x || 0) / 6 }); break;
+        case "catch": if (e.inside) audio.play("star", { v: 0 }); break;
+        case "terrainhit": audio.play("hit", { v: Math.min(3, e.s * 0.6) }); break;
       }
     }
   }

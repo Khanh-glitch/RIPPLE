@@ -21,7 +21,16 @@ const cooldown: Record<string, number> = {
   drop: 0.026,
   splash: 0.043,
 };
-type Cue = { tier?: number; combo?: number; v?: number; kind?: string };
+type Cue = { tier?: number; combo?: number; v?: number; kind?: string; pan?: number };
+/** Wind and parachute voices are synthesised live (no bundled recordings, so nothing extra to license). */
+const SYNTH = new Set(["gust", "puff", "chute", "chime"]);
+export interface WindVoice {
+  speed: number; // 0..~8
+  gust: number; // 0..1
+  pan: number; // -1..1, where the gust is
+  leaves: number; // 0..1 vegetation presence
+  shelter: number; // 0..1 how sheltered the lake centre is
+}
 type Voice = {
   node: AudioBufferSourceNode;
   gain: GainNode;
@@ -46,6 +55,9 @@ class AudioEngine {
   private pending: { name: string; cue: Cue; at: number }[] = [];
   private loading = true;
   private water?: AudioBufferSourceNode;
+  private noise?: AudioBuffer;
+  private windOut?: GainNode;
+  private wn?: { body: BiquadFilterNode; hiss: BiquadFilterNode; gBody: GainNode; gHiss: GainNode; gRum: GainNode; pan: StereoPannerNode; lfoGain: GainNode };
 
   init() {
     if (this.ctx) {
@@ -79,6 +91,9 @@ class AudioEngine {
     this.music = c.createGain();
     this.music.gain.value = this.musicVol * 0.5;
     this.music.connect(this.master);
+    this.windOut = c.createGain();
+    this.windOut.gain.value = this.musicVol * 1.1;
+    this.windOut.connect(this.master);
     this.ambient = true;
     this.nextNote = c.currentTime + 1;
     // Do this synchronously in the input handler, before decoding any samples.
@@ -105,6 +120,162 @@ class AudioEngine {
     if (this.ctx) {
       this.sfx.gain.value = s;
       this.music.gain.value = m * 0.5;
+      if (this.windOut) this.windOut.gain.value = m * 1.1;
+    }
+  }
+  private noiseBuffer() {
+    const c = this.ctx!;
+    if (this.noise) return this.noise;
+    const len = c.sampleRate * 3,
+      b = c.createBuffer(1, len, c.sampleRate),
+      d = b.getChannelData(0);
+    // pink-ish noise (Paul Kellet's economy filter) with a cross-faded seam so the loop is inaudible
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const wn = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + wn * 0.099046;
+      b1 = 0.963 * b1 + wn * 0.2965164;
+      b2 = 0.57 * b2 + wn * 1.0526913;
+      d[i] = (b0 + b1 + b2 + wn * 0.1848) * 0.18;
+    }
+    const f = Math.floor(c.sampleRate * 0.1);
+    for (let i = 0; i < f; i++) {
+      const k = i / f;
+      d[len - f + i] = d[len - f + i] * (1 - k) + d[i] * k;
+    }
+    return (this.noise = b);
+  }
+  private startWind() {
+    const c = this.ctx;
+    if (!c || this.wn || !this.windOut) return;
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuffer();
+    src.loop = true;
+    src.loopEnd = 2.9;
+    const mk = (type: BiquadFilterType, f: number, q: number) => {
+      const b = c.createBiquadFilter();
+      b.type = type;
+      b.frequency.value = f;
+      b.Q.value = q;
+      return b;
+    };
+    const body = mk("bandpass", 300, 0.55),
+      hiss = mk("bandpass", 3400, 0.8),
+      rum = mk("lowpass", 110, 0.7);
+    const gBody = c.createGain(),
+      gHiss = c.createGain(),
+      gRum = c.createGain();
+    gBody.gain.value = gHiss.gain.value = gRum.gain.value = 0;
+    const pan = c.createStereoPanner();
+    src.connect(body).connect(gBody).connect(pan);
+    src.connect(hiss).connect(gHiss).connect(pan);
+    src.connect(rum).connect(gRum).connect(pan);
+    // leaves flutter: a slow LFO riding on the hiss band
+    const lfo = c.createOscillator(),
+      lfoGain = c.createGain();
+    lfo.frequency.value = 0.43;
+    lfoGain.gain.value = 0;
+    lfo.connect(lfoGain).connect(gHiss.gain);
+    const lfo2 = c.createOscillator(),
+      l2g = c.createGain();
+    lfo2.frequency.value = 0.11;
+    l2g.gain.value = 70;
+    lfo2.connect(l2g).connect(body.frequency);
+    pan.connect(this.windOut);
+    src.start(0, Math.random() * 2);
+    lfo.start();
+    lfo2.start();
+    this.wn = { body, hiss, gBody, gHiss, gRum, pan, lfoGain };
+  }
+  /** Continuous wind bed driven by the same field as the water (null silences it). */
+  setWind(v: WindVoice | null) {
+    const c = this.ctx;
+    if (!c) return;
+    if (!v && !this.wn) return;
+    this.startWind();
+    const w = this.wn;
+    if (!w) return;
+    const t = c.currentTime;
+    const s = v ? Math.min(1, v.speed / 7) : 0,
+      g = v?.gust ?? 0,
+      lv = v?.leaves ?? 0;
+    const open = 1 - (v?.shelter ?? 0) * 0.55;
+    const set = (p: AudioParam, x: number, tc = 0.22) => p.setTargetAtTime(x, t, tc);
+    set(w.gBody.gain, v ? (0.02 + 0.42 * Math.pow(s, 1.15) + g * 0.14) * open : 0);
+    set(w.body.frequency, 200 + 650 * s + g * 260);
+    set(w.gHiss.gain, v ? (0.02 + 0.2 * Math.pow(s, 1.4) * (0.45 + lv * 0.9)) * (0.6 + 0.4 * open) : 0);
+    set(w.lfoGain.gain, v ? 0.05 * s * (0.4 + lv) : 0);
+    set(w.hiss.frequency, 2400 + 2600 * s);
+    set(w.gRum.gain, v ? 0.75 * Math.pow(Math.max(0, s - 0.5), 1.3) * open : 0, 0.5);
+    set(w.pan.pan, Math.max(-0.8, Math.min(0.8, v?.pan ?? 0)), 0.3);
+  }
+  private synth(name: string, p: Cue) {
+    const c = this.ctx;
+    if (!c) return;
+    const t = c.currentTime;
+    const pan = c.createStereoPanner();
+    pan.pan.value = Math.max(-0.9, Math.min(0.9, p.pan ?? 0));
+    pan.connect(this.sfx);
+    const burst = (dur: number, f0: number, f1: number, q: number, peak: number, attack: number) => {
+      const n = c.createBufferSource();
+      n.buffer = this.noiseBuffer();
+      const f = c.createBiquadFilter();
+      f.type = "bandpass";
+      f.Q.value = q;
+      f.frequency.setValueAtTime(f0, t);
+      f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(peak, t + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      n.connect(f).connect(g).connect(pan);
+      n.start(t, Math.random() * 2);
+      n.stop(t + dur + 0.05);
+      n.onended = () => {
+        n.disconnect();
+        pan.disconnect();
+      };
+    };
+    if (name === "gust") burst(2.4, 260, 900, 0.7, 0.2 + Math.min(1, (p.v ?? 1) / 4) * 0.45, 0.9);
+    else if (name === "puff") burst(0.26, 1900, 650, 1.2, 0.3, 0.03);
+    else if (name === "chute") {
+      for (let i = 0; i < 3; i++) window.setTimeout(() => this.ctx && this.sfxVol > 0 && burst(0.11, 700 + i * 120, 420, 1.4, 0.2, 0.012), i * 85);
+    } else if (name === "chime") {
+      const note = PENTA[Math.max(0, Math.min(PENTA.length - 1, (p.tier ?? 0) % PENTA.length))];
+      const f = hz(392, note);
+      const o = c.createOscillator(),
+        o2 = c.createOscillator(),
+        g = c.createGain();
+      o.type = "sine";
+      o2.type = "triangle";
+      o.frequency.value = f;
+      o2.frequency.value = f * 2.003;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.16, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 2.6);
+      const d = c.createDelay(0.6),
+        fb = c.createGain();
+      d.delayTime.value = 0.34;
+      fb.gain.value = 0.32;
+      o.connect(g);
+      o2.connect(g);
+      g.connect(pan);
+      g.connect(d);
+      d.connect(fb).connect(d);
+      d.connect(pan);
+      o.start(t);
+      o2.start(t);
+      o.stop(t + 2.7);
+      o2.stop(t + 2.7);
+      window.setTimeout(() => {
+        try {
+          d.disconnect();
+          fb.disconnect();
+          pan.disconnect();
+        } catch {
+          /* ignore */
+        }
+      }, 4200);
     }
   }
   private async loadSamples(c: AudioContext) {
@@ -198,6 +369,10 @@ class AudioEngine {
   play(name: string, p: Cue = {}) {
     const c = this.ctx;
     if (!c || this.sfxVol <= 0) return;
+    if (SYNTH.has(name)) {
+      if (c.state === "running") this.synth(name, p);
+      return;
+    }
     if (this.loading) {
       if (this.pending.length < 12)
         this.pending.push({ name, cue: p, at: c.currentTime });

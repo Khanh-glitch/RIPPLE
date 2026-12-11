@@ -1,0 +1,65 @@
+[
+  {
+    "level": 12,
+    "ticks": 240,
+    "maxHeight": 0.10456173121929169,
+    "score": 0,
+    "phase": "run"
+  },
+  {
+    "level": 13,
+    "ticks": 240,
+    "maxHeight": 0.11290162056684494,
+    "score": 0,
+    "phase": "run"
+  },
+  {
+    "level": 14,
+    "ticks": 240,
+    "maxHeight": 0.12153293937444687,
+    "score": 0,
+    "phase": "run"
+  },
+  {
+    "level": 15,
+    "ticks": 240,
+    "maxHeight": 0.11314594000577927,
+    "score": 0,
+    "phase": "run"
+  },
+  {
+    "level": 16,
+    "ticks": 240,
+    "maxHeight": 0.1499374955892563,
+    "score": 0,
+    "phase": "run"
+  },
+  {
+    "level": 17,
+    "ticks": 240,
+    "maxHeight": 0.10430049896240234,
+    "score": 0,
+    "phase": "run"
+  },
+  {
+    "level": 18,
+    "ticks": 240,
+    "maxHeight": 0.10756383091211319,
+    "score": 0,
+    "phase": "run"
+  },
+  {
+    "level": 19,
+    "ticks": 240,
+    "maxHeight": 0.10430824011564255,
+    "score": 0,
+    "phase": "run"
+  },
+  {
+    "level": 20,
+    "ticks": 240,
+    "maxHeight": 0.13374847173690796,
+    "score": 10,
+    "phase": "run"
+  }
+]
