@@ -52,3 +52,27 @@ available; it requires a compatible Chrome that ships the graphics library.
 The real-time fence queue is drained only when recording; every recorded draw
 is completed before screenshot. This is not a real-time physical-phone FPS
 benchmark. Run live probes separately; do not infer device FPS from the MP4.
+
+## HUD-free cinematic portrait rushes
+
+Start the isolated camera server with `node scripts/ad-cinema-vite.mjs`.
+It listens only on loopback (default 5210). In another terminal, set
+`RIPPLE_CAPTURE_URL=http://127.0.0.1:5210` and run
+`node scripts/ad-capture.mjs --cinema` plus the desired take identifiers.
+Keep `RIPPLE_CAPTURE_DIR` consistent when conforming audio.
+
+This profile uses a true 9:16 draw, not the mobile HUD profile or a crop.
+The temporary Vite transform projects actual meshes, droplets and foliage
+through a camera with shot-specific yaw, tilt and perspective. The water
+fragment shader uses the inverse camera ray on the pond plane and derives
+its view direction from the optical center. The bed is anchored to the world
+and rolls into deeper water before the source texture’s edge. It shares the
+same water field, mesh assets, surface response and collision simulation as
+the game. Only the predicted landing ring can appear during the duck hold;
+no scores, debug labels or application UI appear.
+
+For specifically staged angles the capture harness drives the ordinary
+local hold/release/prime actions in process, optionally adds a few droplets,
+and damps camera shake. It does not modify source under src, runtime's
+standard Vite configuration, game physics, saves, or any public deployment.
+Never commit any of the video, browser caches, or generated JPGs.
