@@ -1,6 +1,7 @@
 // Game controller: screens, world lifecycle, input (tap / drag-throw), audio + haptics, UI snapshot store.
 import { World, HAND_Y, THROW_MAX, predictLanding, type Ev, type Result } from "./engine/world";
 import { ALL_LEVELS } from "./engine/levels";
+import { prepareWindPatterns } from "./engine/water";
 import type { WindInfo } from "./engine/wind";
 import { OBJECTS, OBJ_ORDER, DT, type LevelDef, type ObjKind, L } from "./engine/defs";
 import { loadSave, writeSave, levelUnlocked, loadoutSlots, unlockedObjects, totalStars, nextLevelIdx, type Save } from "./engine/save";
@@ -228,6 +229,7 @@ class Game {
     this.canvas = canvas;
     window.RIPPLE_BOOT?.step(2, this.tr("Preparing the pond", "Đang chuẩn bị mặt hồ"));
     this.renderer = new PondRenderer(canvas, overlay);
+    prepareWindPatterns();
     this.renderer.quality = this.save.settings.quality;
     this.renderer.setWorld(this.world);
     canvas.addEventListener("pointerdown", this.onCanvasDown);

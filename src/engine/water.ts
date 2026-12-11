@@ -27,6 +27,11 @@ export interface WindForcing {
 const PN = 64,
   PL = 6.4;
 let PATS: Float32Array[] | null = null;
+/** Invariant spectrum synthesis belongs in loading, never in a physics tick. */
+export function prepareWindPatterns() {
+  if (!PATS) PATS = [makePattern(7919), makePattern(104729)];
+  return PATS;
+}
 function makePattern(seed: number) {
   let s = seed >>> 0;
   const rnd = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -180,8 +185,7 @@ export class Water {
   /** Wind stress: pumps the heightfield with a travelling, directional pressure pattern. Cells in a wind shadow
    *  receive no forcing, cells downwind of an obstruction receive less (fetch), and gales leave whitewater. */
   windStep(f: WindForcing, t: number, scale = 1) {
-    if (!PATS) PATS = [makePattern(7919), makePattern(104729)];
-    const [P1, P2] = PATS;
+    const [P1, P2] = prepareWindPatterns();
     const { nx, nz, dx, v, foam } = this;
     const c1 = 3.3 * t,
       c2 = 3.75 * t + 1.3,

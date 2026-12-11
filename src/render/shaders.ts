@@ -253,13 +253,25 @@ in vec4 aDonor;
 in float aRig;
 uniform int uRigged;
 uniform mat4 uRig[9];
+#ifdef RIPPLE_INSTANCED
+in mat3 aInstanceM;
+in vec3 aInstancePos,aInstanceColor;
+out vec3 vInstanceColor;
+#define uM aInstanceM
+#define uPos aInstancePos
+#else
 uniform mat3 uM;
-uniform vec3 uPos,uScale;
+uniform vec3 uPos;
+#endif
+uniform vec3 uScale;
 uniform float uQ;
 uniform vec2 uCenter,uHalf;
 out vec3 vN,vW,vLocal;
 out vec4 vDonor;
 void main(){
+#ifdef RIPPLE_INSTANCED
+  vInstanceColor=aInstanceColor;
+#endif
   vec3 local=aPos*uQ,normal=aNormal;
   if(uRigged==1){
     mat4 bone=uRig[int(aRig+.5)];
@@ -279,7 +291,13 @@ in vec4 vDonor;
 out vec4 outColor;
 uniform sampler2D uField;
 uniform int uModel,uSymbol,uClip;
-uniform vec3 uColor,uGlow;
+#ifdef RIPPLE_INSTANCED
+in vec3 vInstanceColor;
+#define uColor vInstanceColor
+#else
+uniform vec3 uColor;
+#endif
+uniform vec3 uGlow;
 uniform float uGloss,uTier,uAlpha,uFlash,uDeep,uTime;
 ${FIELD_FN}
 float sym(vec2 q){

@@ -1,0 +1,391 @@
+{
+  "baseline": "218913b26a923a425c6e67820dd4f8bdd92c88d5",
+  "desktop": {
+    "width": 1879,
+    "height": 2040,
+    "dpr": 1,
+    "gpu": "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x0000A7A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "levels": [
+      {
+        "level": 1,
+        "maxChannelDifference": 0,
+        "differingChannels": 0,
+        "totalChannels": 15332640,
+        "gpuMs": [
+          6.008177,
+          5.371875
+        ],
+        "cpuMs": [
+          0.599999999627471,
+          0.5
+        ]
+      },
+      {
+        "level": 11,
+        "maxChannelDifference": 24,
+        "differingChannels": 6,
+        "totalChannels": 15332640,
+        "gpuMs": [
+          9.421458,
+          7.282916
+        ],
+        "cpuMs": [
+          0.7999999988824129,
+          0.6999999992549419
+        ]
+      },
+      {
+        "level": 12,
+        "maxChannelDifference": 1,
+        "differingChannels": 1,
+        "totalChannels": 15332640,
+        "gpuMs": [
+          13.379375,
+          11.966927
+        ],
+        "cpuMs": [
+          4.200000001117587,
+          4.100000001490116
+        ]
+      },
+      {
+        "level": 16,
+        "maxChannelDifference": 1,
+        "differingChannels": 5,
+        "totalChannels": 15332640,
+        "gpuMs": [
+          11.080468,
+          9.347708
+        ],
+        "cpuMs": [
+          1.6000000014901161,
+          1.599999999627471
+        ]
+      },
+      {
+        "level": 20,
+        "maxChannelDifference": 1,
+        "differingChannels": 1,
+        "totalChannels": 15332640,
+        "gpuMs": [
+          11.998697,
+          9.16401
+        ],
+        "cpuMs": [
+          2.199999999254942,
+          1.800000000745058
+        ]
+      }
+    ]
+  },
+  "portrait": {
+    "width": 640,
+    "height": 960,
+    "dpr": 1,
+    "gpu": "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x0000A7A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "levels": [
+      {
+        "level": 1,
+        "maxChannelDifference": 0,
+        "differingChannels": 0,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          1.698385,
+          1.549531
+        ],
+        "cpuMs": [
+          0.6999999992549419,
+          0.6999999992549419
+        ]
+      },
+      {
+        "level": 2,
+        "maxChannelDifference": 0,
+        "differingChannels": 0,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          3.636979,
+          1.945104
+        ],
+        "cpuMs": [
+          2.799999998882413,
+          2.399999998509884
+        ]
+      },
+      {
+        "level": 3,
+        "maxChannelDifference": 0,
+        "differingChannels": 0,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          1.636458,
+          1.472031
+        ],
+        "cpuMs": [
+          1,
+          0.599999999627471
+        ]
+      },
+      {
+        "level": 4,
+        "maxChannelDifference": 0,
+        "differingChannels": 0,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          1.772708,
+          1.503229
+        ],
+        "cpuMs": [
+          0.6999999992549419,
+          0.6000000014901161
+        ]
+      },
+      {
+        "level": 5,
+        "maxChannelDifference": 0,
+        "differingChannels": 0,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          2.310104,
+          4.049635
+        ],
+        "cpuMs": [
+          0.599999999627471,
+          0.5
+        ]
+      },
+      {
+        "level": 6,
+        "maxChannelDifference": 0,
+        "differingChannels": 0,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          1.625937,
+          1.413229
+        ],
+        "cpuMs": [
+          0.599999999627471,
+          0.5
+        ]
+      },
+      {
+        "level": 7,
+        "maxChannelDifference": 0,
+        "differingChannels": 0,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          1.982187,
+          2.492708
+        ],
+        "cpuMs": [
+          0.6999999992549419,
+          0.7000000011175871
+        ]
+      },
+      {
+        "level": 8,
+        "maxChannelDifference": 0,
+        "differingChannels": 0,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          2.954635,
+          4.459687
+        ],
+        "cpuMs": [
+          0.6999999992549419,
+          0.599999999627471
+        ]
+      },
+      {
+        "level": 9,
+        "maxChannelDifference": 1,
+        "differingChannels": 4,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          2.20901,
+          1.97052
+        ],
+        "cpuMs": [
+          0.8000000007450581,
+          0.7000000011175871
+        ]
+      },
+      {
+        "level": 10,
+        "maxChannelDifference": 0,
+        "differingChannels": 0,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          2.330312,
+          2.159583
+        ],
+        "cpuMs": [
+          0.599999999627471,
+          0.5
+        ]
+      },
+      {
+        "level": 11,
+        "maxChannelDifference": 1,
+        "differingChannels": 1,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          6.133645,
+          4.403125
+        ],
+        "cpuMs": [
+          0.7000000011175871,
+          0.599999999627471
+        ]
+      },
+      {
+        "level": 12,
+        "maxChannelDifference": 0,
+        "differingChannels": 0,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          3.417343,
+          2.188437
+        ],
+        "cpuMs": [
+          4.900000000372529,
+          4.099999999627471
+        ]
+      },
+      {
+        "level": 13,
+        "maxChannelDifference": 1,
+        "differingChannels": 1,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          2.085677,
+          2.203906
+        ],
+        "cpuMs": [
+          2,
+          2
+        ]
+      },
+      {
+        "level": 14,
+        "maxChannelDifference": 0,
+        "differingChannels": 0,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          10.792031,
+          9.113385
+        ],
+        "cpuMs": [
+          2.199999999254942,
+          1.599999999627471
+        ]
+      },
+      {
+        "level": 15,
+        "maxChannelDifference": 0,
+        "differingChannels": 0,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          2.393229,
+          2.167083
+        ],
+        "cpuMs": [
+          2.5,
+          2.299999998882413
+        ]
+      },
+      {
+        "level": 16,
+        "maxChannelDifference": 0,
+        "differingChannels": 0,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          2.692552,
+          2.005416
+        ],
+        "cpuMs": [
+          2.5,
+          2.700000001117587
+        ]
+      },
+      {
+        "level": 17,
+        "maxChannelDifference": 1,
+        "differingChannels": 1,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          2.256197,
+          2.09526
+        ],
+        "cpuMs": [
+          2.299999998882413,
+          2.199999999254942
+        ]
+      },
+      {
+        "level": 18,
+        "maxChannelDifference": 1,
+        "differingChannels": 1,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          2.46125,
+          1.89625
+        ],
+        "cpuMs": [
+          2.599999999627471,
+          2.400000000372529
+        ]
+      },
+      {
+        "level": 19,
+        "maxChannelDifference": 0,
+        "differingChannels": 0,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          3.019947,
+          3.310468
+        ],
+        "cpuMs": [
+          2.299999998882413,
+          2.299999998882413
+        ]
+      },
+      {
+        "level": 20,
+        "maxChannelDifference": 0,
+        "differingChannels": 0,
+        "totalChannels": 2457600,
+        "gpuMs": [
+          3.895989,
+          2.854375
+        ],
+        "cpuMs": [
+          2.900000000372529,
+          2.699999999254942
+        ]
+      }
+    ]
+  },
+  "portraitStress": {
+    "seconds": 16.198099999999627,
+    "submitted": 866,
+    "deferred": 335,
+    "resizes": 0,
+    "losses": 0,
+    "maxParts": 284,
+    "maxAir": 11,
+    "glError": 0,
+    "blocked": false,
+    "worldTime": 16.20000000000036,
+    "queue": 2
+  },
+  "recovery": {
+    "pausedDuringLoss": true,
+    "sameWorld": true,
+    "recovered": true,
+    "resumed": true,
+    "slots": 3,
+    "glError": 0,
+    "noticeRemoved": true
+  }
+}

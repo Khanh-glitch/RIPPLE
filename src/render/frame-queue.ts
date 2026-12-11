@@ -2,6 +2,7 @@
  * explicitly flush only on saturation, never force a flush/wait on every frame.
  * A queue of one quantizes throughput to display refresh intervals even when
  * CPU and GPU can overlap work. Keep the queue small and never block JS. */
+export const MAX_GPU_FRAMES = 3;
 export class GpuFrameQueue {
   private pending: WebGLSync[] = [];
   private supported = true;
