@@ -10,6 +10,7 @@ import { vertWater, fragWater, vertMesh, fragMesh, vertPart, fragPart } from "./
 import { orient, ident4, mul4, pivotRot, type M4 } from "./mat";
 import { WN, WZ } from "../engine/wind";
 import { Nature } from "./nature";
+import { GpuFrameQueue } from "./frame-queue";
 
 interface Pack {
   data: string;
@@ -80,7 +81,7 @@ export class PondRenderer {
   ov: HTMLCanvasElement;
   g: WebGL2RenderingContext;
   ctx: CanvasRenderingContext2D;
-  wp!: WebGLProgram; mp!: WebGLProgram; pp!: WebGLProgram;
+  wp!: WebGLProgram; wpCalm!: WebGLProgram; mp!: WebGLProgram; pp!: WebGLProgram;
   loc = new Map<string, WebGLUniformLocation | null>();
   quad!: WebGLVertexArrayObject;
   fieldTex!: WebGLTexture; bedTex!: WebGLTexture; windTex!: WebGLTexture;
@@ -95,8 +96,7 @@ export class PondRenderer {
   quality: "auto" | "high" | "low" = "auto";
   // Keep the configured pixel density stable. Backpressure controls throughput,
   // not image quality or simulation parameters.
-  private submitted: WebGLSync | null = null;
-  private fenceSupported = true;
+  private frameQueue = new GpuFrameQueue();
   private fieldWorld: World | null = null;
   private fieldRev = -1;
   private generation = 0;
@@ -139,7 +139,7 @@ export class PondRenderer {
       this.lost = true;
       this.recovering = true;
       this.bedReady = false;
-      this.submitted = null; // all old GL objects are invalid after loss
+      this.frameQueue.reset(); // all old GL objects are invalid after loss
       this.generation++;
       this.recoveryNotice(true);
       window.clearTimeout(this.restoreTimer);
@@ -185,7 +185,7 @@ export class PondRenderer {
     const g = this.g;
     const generation = ++this.generation;
     this.loc.clear(); this.meshes.clear();
-    this.submitted = null; this.fenceSupported = true;
+    this.frameQueue.reset();
     this.fieldWorld = null; this.fieldRev = -1;
     this.windWorld = null; this.windRev = -1;
     this.bedReady = false; this.recoveryError = false;
@@ -194,7 +194,10 @@ export class PondRenderer {
     this.linearField = !!g.getExtension("OES_texture_float_linear");
     const fieldShader = (src: string) => this.linearField
       ? src.replace("#version 300 es", "#version 300 es\n#define RIPPLE_FLOAT_LINEAR 1") : src;
-    this.wp = this.compile(vertWater, fieldShader(fragWater));
+    // Compile out the wind/terrain path entirely on Stillwater and the menu.
+    // Both variants share every original optical term and the same field texture.
+    this.wpCalm = this.compile(vertWater, fieldShader(fragWater));
+    this.wp = this.compile(vertWater, fieldShader(fragWater.replace("#version 300 es", "#version 300 es\n#define RIPPLE_BREEZE 1")));
     this.mp = this.compile(vertMesh, fieldShader(fragMesh));
     this.pp = this.compile(vertPart, fragPart);
     // fullscreen quad
@@ -253,19 +256,12 @@ export class PondRenderer {
     }
   }
 
-  /** Never block on the driver and never queue another expensive full-resolution
-   * pass while the previous one is outstanding. Physics and FX still advance. */
-  private canSubmit() {
+  /** Leave enough frames in flight to overlap CPU/GPU work, without a growing queue. */
+  private canSubmit(breezy: boolean) {
     if (this.lost || this.g.isContextLost()) return false;
-    if (!this.submitted) return true;
-    const g = this.g;
-    const state = g.clientWaitSync(this.submitted, 0, 0);
-    if (state === g.TIMEOUT_EXPIRED) { this.framesDeferred++; return false; }
-    g.deleteSync(this.submitted); this.submitted = null;
-    // Some implementations cannot poll fences. Let the browser pace those
-    // contexts; don't deadlock or call finish() on the main thread.
-    if (state === g.WAIT_FAILED) this.fenceSupported = false;
-    return !g.isContextLost();
+    const ready = this.frameQueue.canSubmit(this.g, breezy ? 2 : 3);
+    if (!ready) this.framesDeferred++;
+    return ready;
   }
 
   private compile(vs: string, fs: string) {
@@ -287,7 +283,7 @@ export class PondRenderer {
     return p;
   }
   private U(p: WebGLProgram, n: string) {
-    const k = (p === this.wp ? "w" : p === this.mp ? "m" : "p") + n;
+    const k = (p === this.wpCalm ? "c" : p === this.wp ? "w" : p === this.mp ? "m" : "p") + n;
     if (!this.loc.has(k)) this.loc.set(k, this.g.getUniformLocation(p, n));
     return this.loc.get(k)!;
   }
@@ -634,8 +630,10 @@ export class PondRenderer {
       o.ph = o.t * 22;
       if (o.t > 1.1) this.wob.delete(id);
     }
-    this.nature.setView(this.center[0], this.center[1], this.half[0], this.half[1]);
-    this.nature.update(dt, this.time);
+    if (w.wind) {
+      this.nature.setView(this.center[0], this.center[1], this.half[0], this.half[1]);
+      this.nature.update(dt, this.time);
+    }
     this.shake *= Math.exp(-dt * 6);
     this.flashT = Math.max(0, this.flashT - dt);
     // hole whirlpools open up when the level starts
@@ -753,7 +751,8 @@ export class PondRenderer {
     this.updateFx(Math.min(dt, 0.05), w);
     // Poll before resize/upload/draw. All simulated events above are consumed
     // even on a deferred presentation frame.
-    if (!this.canSubmit()) return;
+    const breezy = !!w.wind || w.terrain.length > 0;
+    if (!this.canSubmit(breezy)) return;
     this.resize();
     this.fit(w, ui.insets, ui.mode);
     const g = this.g;
@@ -768,10 +767,10 @@ export class PondRenderer {
     g.clearColor(0.03, 0.2, 0.25, 1);
     g.clearDepth(1);
     g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
-    g.useProgram(this.wp);
+    const wp = breezy ? this.wp : this.wpCalm;
+    g.useProgram(wp);
     g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, this.fieldTex);
     g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, this.bedTex);
-    const wp = this.wp;
     g.uniform1i(this.U(wp, "uField"), 0);
     g.uniform1i(this.U(wp, "uBed"), 1);
     g.uniform2fv(this.U(wp, "uCenter"), cam);
@@ -809,14 +808,16 @@ export class PondRenderer {
     this.rings.forEach((r, i) => rf.set([r.x, r.z, r.t, r.s], i * 4));
     g.uniform1i(this.U(wp, "uRN"), this.rings.length);
     g.uniform4fv(this.U(wp, "uRings[0]"), rf);
-    g.activeTexture(g.TEXTURE2); g.bindTexture(g.TEXTURE_2D, this.windTex);
-    g.uniform1i(this.U(wp, "uWind"), 2);
-    g.uniform1f(this.U(wp, "uWindOn"), w.wind ? 1 : 0);
-    const tf = new Float32Array(32);
-    const ts = w.terrain.slice(0, 8);
-    ts.forEach((t, i) => tf.set([t.x, t.z, t.r, t.kind === "rock" ? 1 : t.kind === "reeds" ? 2 : 3], i * 4));
-    g.uniform1i(this.U(wp, "uTN"), ts.length);
-    g.uniform4fv(this.U(wp, "uTer[0]"), tf);
+    if (breezy) {
+      g.activeTexture(g.TEXTURE2); g.bindTexture(g.TEXTURE_2D, this.windTex);
+      g.uniform1i(this.U(wp, "uWind"), 2);
+      g.uniform1f(this.U(wp, "uWindOn"), w.wind ? 1 : 0);
+      const tf = new Float32Array(32);
+      const ts = w.terrain.slice(0, 8);
+      ts.forEach((t, i) => tf.set([t.x, t.z, t.r, t.kind === "rock" ? 1 : t.kind === "reeds" ? 2 : 3], i * 4));
+      g.uniform1i(this.U(wp, "uTN"), ts.length);
+      g.uniform4fv(this.U(wp, "uTer[0]"), tf);
+    }
     g.activeTexture(g.TEXTURE0);
     g.bindTexture(g.TEXTURE_2D, this.fieldTex);
     g.bindVertexArray(this.quad);
@@ -867,10 +868,7 @@ export class PondRenderer {
 
     // ----- particles -----
     this.drawParticles(w, now);
-    if (this.fenceSupported) {
-      this.submitted = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      if (this.submitted) g.flush();
-    }
+    this.frameQueue.afterSubmit(g);
     this.framesSubmitted++;
     this.drawOverlay(w, ui, now);
     if (this.recovering && this.bedReady && !g.isContextLost()) {

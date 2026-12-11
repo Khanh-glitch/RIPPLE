@@ -580,7 +580,7 @@ class Game {
     const elapsed = Math.max(0, (now - this.last) / 1000);
     const dt = Math.min(0.05, elapsed);
     this.last = now;
-    // Measure actual presented frames, not rAF callbacks or clamped physics dt.
+    // Count submitted render frames, not rAF callbacks or clamped physics dt.
     this.frames = r.framesSubmitted;
     this.fpsT += elapsed;
     if (this.fpsT > 0.7) {

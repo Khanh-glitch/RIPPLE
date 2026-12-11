@@ -16,7 +16,7 @@ vec4 field(vec2 p){
 
 export const vertWater = `#version 300 es
 precision highp float;
-in vec2 aPos;
+layout(location=0) in vec2 aPos;
 out vec2 vUV;
 void main(){ vUV=aPos*.5+.5; gl_Position=vec4(aPos,0.96,1.); }`;
 
@@ -29,10 +29,12 @@ uniform vec2 uCenter,uHalf;
 uniform float uTime,uCalm;
 uniform int uZN,uHN,uBN,uRN;
 uniform vec4 uZones[3],uHoles[6],uBodies[40],uRings[16];
+#ifdef RIPPLE_BREEZE
 uniform sampler2D uWind;
 uniform float uWindOn;
 uniform int uTN;
 uniform vec4 uTer[8];
+#endif
 uniform float uLift[40],uHoleOpen[6];
 uniform vec2 uZR[3];
 uniform vec3 uHC[6];
@@ -85,6 +87,7 @@ void main(){
   vec2 grad=w.gb+idle;
   // ---- Breeze: the same air the simulation uses roughens the surface below the grid resolution ----
   float rough=0.,wlap=0.,wfoam=0.;
+#ifdef RIPPLE_BREEZE
   if(uWindOn>.5){
     vec4 wt=texture(uWind,clamp((p-vec2(${OX.toFixed(5)},${WIND_Z0.toFixed(5)}))/vec2(${WIND_W.toFixed(5)},${WIND_H.toFixed(5)}),.001,.999));
     float wU=length(wt.xy);
@@ -113,6 +116,7 @@ void main(){
     rough=clamp(gate*(.35+.65*paws)*min(1.,wU/4.)+turb*.1*gate,0.,1.);
     wfoam=smoothstep(.74,.95,noise(vec2(s*2.1-uTime*wU*.55,q*9.)))*smoothstep(4.6,7.4,wU)*paws*fetch;
   }
+#endif
   // rings (cosmetic returns of falling spray)
   float ringSh=0.;
   for(int i=0;i<16;i++){
@@ -218,6 +222,7 @@ void main(){
   }
   // foam: lacy noise gated by the simulated whitewater amount
   // landscape: shallows glow, spent waves lap the shore, and the ring of foam breathes with the surf
+#ifdef RIPPLE_BREEZE
   for(int i=0;i<8;i++){
     if(i>=uTN)break;
     vec4 tr=uTer[i];
@@ -228,6 +233,7 @@ void main(){
     float lap2=.5+.5*sin(uTime*1.3+atan(p.y-tr.y,p.x-tr.x)*3.+tr.x*2.);
     w.a=max(w.a,exp(-pow((td-.02)*7.5,2.))*(.35+.35*lap2)*step(0.,td));
   }
+#endif
   float fo=min(1.,w.a+wfoam*.55);
   // The second smoothstep is exactly zero here; avoid four noise octaves
   // on pixels that cannot display foam. At visible foam, shading is unchanged.
