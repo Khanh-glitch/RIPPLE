@@ -10,7 +10,11 @@ import { execFileSync } from 'node:child_process';
 
 const pw = await import(process.env.RIPPLE_PLAYWRIGHT_MODULE ?
   pathToFileURL(process.env.RIPPLE_PLAYWRIGHT_MODULE).href : 'playwright');
-const ROOT = resolve(process.env.RIPPLE_CAPTURE_DIR || '../ad-selects');
+const portrait=process.argv.includes('--portrait');
+const css=portrait?{width:540,height:960}:{width:1920,height:1080};
+const dpr=portrait?2:1;
+const pixels=[css.width*dpr,css.height*dpr];
+const ROOT = resolve(process.env.RIPPLE_CAPTURE_DIR || (portrait?'../ad-selects-portrait':'../ad-selects'));
 const URL = process.env.RIPPLE_CAPTURE_URL || 'http://127.0.0.1:5187';
 const FPS = 30;
 const captures = {
@@ -21,26 +25,33 @@ const captures = {
   '05-sky-regatta': { scene:'chute', frames:122, text:'Level 15: actual gift canopy descent and puff', hud:true },
   '06-frog-skip': { scene:'frog', frames:100, text:'Three directed hops, surface impacts', hud:false },
 };
-const requested = process.argv.slice(2);
+const mobileFrames={merge:186,drag:198,chain:186,sail:210,chute:225,frog:186};
+if(portrait)for(const c of Object.values(captures)){c.hud=true;c.frames=mobileFrames[c.scene];}
+const requested = process.argv.slice(2).filter(x=>x!=='--portrait');
 for(const k of requested) if(k!=='--runtime'&&!captures[k]) throw Error('Unknown scene: '+k);
 const names = requested.length ? requested.filter(n=>captures[n]) : Object.keys(captures);
 const errors=[], cwd=process.cwd();
 const mut=process.env.RIPPLE_CHROME || undefined;
 const browser=await pw.chromium.launch({headless:true,executablePath:mut,args:[
   '--autoplay-policy=no-user-gesture-required','--disable-background-timer-throttling',
-  '--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows'
+  '--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows',
+  ...(process.env.RIPPLE_SOFTWARE_GL==='1'?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:[])
 ]});
 const report = {
   sourceCommit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8',cwd}).trim(),
-  fps:FPS, viewport:[1920,1080], mode:'native WebGL2 + app UI; offline camera and fixture only',
+  fps:FPS, viewport:pixels, layout:{...css,dpr,touch:portrait}, mode:'native WebGL2 + app UI; offline camera and fixture only',
   takes:[], errors
 };
 const ff=(args)=>execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y',...args],{cwd,stdio:'inherit'});
 mkdirSync(resolve(ROOT,'frames'),{recursive:true});
 mkdirSync(resolve(ROOT,'selects'),{recursive:true});
 mkdirSync(resolve(ROOT,'proof'),{recursive:true});
+const pageCDP=new WeakMap();
 async function open() {
-  const p=await browser.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,reducedMotion:'no-preference'});
+  const p=await browser.newPage({viewport:css,deviceScaleFactor:dpr,isMobile:portrait,hasTouch:portrait,reducedMotion:'reduce'});
+  const cdp=await p.context().newCDPSession(p);
+  pageCDP.set(p,cdp);
+  const safe=portrait&&await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{top:40,right:50,bottom:98,left:24}}).then(()=>true,()=>false);
   p.on('pageerror',e=>errors.push(e.stack||String(e)));
   p.on('crash',()=>errors.push('Chromium page crash'));
   await p.addInitScript(()=>localStorage.setItem('ripple.revision3.save.v1',JSON.stringify({
@@ -51,6 +62,10 @@ async function open() {
   await p.goto(URL,{waitUntil:'domcontentloaded',timeout:60000});
   await p.locator('.home').waitFor({timeout:60000});
   await p.locator('#boot').waitFor({state:'detached',timeout:60000});
+  if(portrait){
+    const actual=await p.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--sab').trim());
+    if(!safe||actual==='0px')await p.addStyleTag({content:':root{--sat:40px;--sar:50px;--sab:98px;--sal:24px}'});
+  }
   await p.evaluate(async()=>{
     const modules=performance.getEntriesByType('resource').map(e=>e.name);
     const matching=base=>modules.find(x=>new URL(x).pathname==='/src/'+base+'.ts');
@@ -58,7 +73,10 @@ async function open() {
     const [{game},{World},{ALL_LEVELS},{OBJ_ORDER},{audio}]=await Promise.all(
       ['game','engine/world','engine/levels','engine/defs','audio/audio'].map(k=>import(matching(k)||'/src/'+k+'.ts')));
     if(!game.renderer)throw Error('Production renderer not attached');
-    window.RA={game,World,ALL_LEVELS,OBJ_ORDER,audio};
+    window.RA={game,World,ALL_LEVELS,OBJ_ORDER,audio,baseFit:game.renderer.fit.bind(game.renderer),baseConsume:game.renderer.consume.bind(game.renderer),baseHudInsets:game.setHudInsets.bind(game)};
+    for(const type of ['pointerdown','pointermove','pointerup'])document.addEventListener(type,e=>{
+      if(RA.recordInput)RA.input.push({type,pointerType:e.pointerType,trusted:e.isTrusted,x:e.clientX,y:e.clientY,frame:RA.logicalFrame});
+    },true);
     await document.fonts.ready;
   });
   return p;
@@ -85,10 +103,26 @@ async function runtime(p) {
 }
 async function stage(p, meta) {
   const {scene}=meta;
+  meta={...meta,portrait};
   if(!meta.hud) await p.addStyleTag({content:'.ui{visibility:hidden!important}'});
-  await p.evaluate(({scene,hud})=>{
+  await p.evaluate(({scene,hud,portrait})=>{
     const {game:g,World,ALL_LEVELS,OBJ_ORDER}=RA,r=g.renderer;
     const last=requestAnimationFrame(()=>{});for(let i=0;i<=last;i++)cancelAnimationFrame(i);
+    r.fit=RA.baseFit;r.consume=RA.baseConsume;g.setHudInsets=RA.baseHudInsets;
+    // Offline recording already synchronizes every frame. Drain real-time GL fences
+    // before fixed stepping so software compositors cannot defer a presentation.
+    if(portrait){r.g.finish();r.frameQueue.disable(r.g);}
+    RA.recordInput=false;g.cancelHold();g.armed=null;g.commanding=null;g.commandPoint=null;g.endAt=0;g.result=null;
+    const silk=portrait?{merge:'soft',chain:'spray',drag:'landing',frog:'landing'}[scene]:null;
+    if(silk)r.consume=(evs,w)=>{
+      RA.baseConsume(evs,w);
+      for(const e of evs){
+        if(silk==='soft'&&e.e==='merge')r.droplets(e.x,e.z,16,2.35,3.8,.22,.065,false);
+        if(silk==='landing'&&e.e==='splash'&&(e.kind==='duck'||e.kind==='frog'))r.droplets(e.x,e.z,12,2.65,3.5,.19,.065,false);
+        if(silk==='spray'&&e.e==='explode')r.droplets(e.x,e.z,10,3.4,4.1,.29,.09,false);
+      }
+      if(silk==='spray'){r.shake=Math.min(.045,r.shake);r.flashT=Math.min(.04,r.flashT);}
+    };
     let seed=14600;
     Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
     const drop=(w,k,x,z)=>{ w.drop(k,x,z,{y:.002}); for(let j=0;j<5;j++)w.step(); return w.bodies.findLast(b=>b.kind===k&&!b.dead); };
@@ -97,20 +131,23 @@ async function stage(p, meta) {
     else {
       let lv={id:'lab-ad-'+scene,name:{en:'Water Lab',vi:'Water Lab'},zone:[{t:'c',x:0,z:0,a:5.4,b:5.4,r:0}],balls:[],holes:[],
         time:999,budget:99,objects:OBJ_ORDER,minScore:0,stars:[[],[],[]],hints:[]};
-      if(scene==='merge')lv.holes=[{x:2.53,z:0,c:2,t:2}];
+      if(scene==='merge')lv.holes=[portrait?{x:-.35,z:2.40,c:2,t:2}:{x:2.53,z:0,c:2,t:2}];
       if(scene==='sail')lv={...ALL_LEVELS[15],id:'lab-ad-sail',balls:[],holes:[],budget:99,objects:OBJ_ORDER};
       const w=new World(lv,true,false,4242);g.setWorld(w);g.screen='play';g.lab=true;g.paused=false;g.selected=OBJ_ORDER.slice();
-      if(scene==='merge'){w.addBall(-1.5,0,2,1);w.addBall(-.3,0,2,1);}
+      if(scene==='merge'){
+        if(portrait){w.addBall(-.35,-1.62,2,1);w.addBall(-.35,-.42,2,1);}
+        else{w.addBall(-1.5,0,2,1);w.addBall(-.3,0,2,1);}
+      }
       if(scene==='chain'){
-        for(const x of [-1.9,0,1.9])drop(w,'bomb',x,0);
+        for(const [x,z] of (portrait?[[-1.12,-1.52],[0,0],[1.12,1.52]]:[[-1.9,0],[0,0],[1.9,0]]))drop(w,'bomb',x,z);
         for(const [x,z,c] of [[-2.2,-1,0],[-.2,1.3,1],[2,-1.05,2],[2.4,1.3,3]])w.addBall(x,z,c,1);
         for(const b of w.bodies){if(b.kind==='bomb')b.fuse=8;}
       }
-      if(scene==='frog'){const b=drop(w,'frog',-3,0);w.aim(b.id,3,0);w.addBall(.7,1,1,1);w.addBall(2.6,-1.4,3,1);}
+      if(scene==='frog'){const b=drop(w,'frog',... (portrait?[-2.5,-2.5]:[-3,0]));if(!portrait)w.aim(b.id,3,0);else b.st=1.35;w.addBall(.7,1,1,1);w.addBall(2.6,-1.4,3,1);}
       if(scene==='sail'){for(let j=0;j<92;j++)w.step();const b=drop(w,'sail',-1.9,-2.2);w.aim(b.id,-2,3.3);w.addBall(-1.45,-1,0,1);w.addBall(1.35,1.4,2,1);}
     }
     const w=g.world;
-    w.started=true; w.events=[]; RA.origFit=r.fit.bind(r);
+    w.started=true; w.events=[]; RA.origFit=RA.baseFit;
     let step=0;const rev=[r.w,r.h];
     if(!hud)r.fit=()=>{
       const u=1-Math.exp(-step*.82), target=scene==='merge'?[-.12+.66*u,0,3.92-.25*u]:
@@ -120,7 +157,8 @@ async function stage(p, meta) {
       r.target={c:[target[0],target[1]],h:[target[2],target[2]*1080/1920]};
       r.center=r.target.c.slice();r.half=r.target.h.slice();
     };
-    RA.baseTick=w.tick;RA.events=[]; RA.hold=[]; RA.phys=[];RA.now=50000;g.last=RA.now-1000/30;
+    RA.baseTick=w.tick;RA.events=[]; RA.hold=[]; RA.phys=[];RA.input=[]; RA.recordInput=true;RA.now=50000;g.last=RA.now-1000/30;g.endAt=0;
+    g.lastSnap=0;r.fitKey='';
     RA.setStep=(x)=>step=x; RA.scene=scene; RA.logicalFrame=0;
     const ev=w.ev.bind(w);
     w.ev=(event,x,z,data)=>{RA.events.push({event,x,z,tick:w.tick,frame:RA.logicalFrame,...data});ev(event,x,z,data);};
@@ -130,7 +168,20 @@ async function stage(p, meta) {
 }
 async function record(p,id,meta) {
   if(meta.scene==='drag')await p.locator('[data-tray] button').first().waitFor();
-  if(meta.scene==='chute')await p.locator('.play-hud').waitFor();
+  if(meta.hud)await p.locator('.play-hud').waitFor();
+  const cdp=pageCDP.get(p);
+  const control=await p.evaluate(()=>{
+    const g=RA.game,r=g.renderer;
+    const a=r.canvas.getBoundingClientRect(), hud=document.querySelector('[data-play-header]')?.getBoundingClientRect();
+    const dock=document.querySelector('[data-play-dock]')?.getBoundingClientRect(),tray=document.querySelector('[data-tray]')?.getBoundingClientRect();
+    if(innerHeight>innerWidth&&hud&&dock){g.setHudInsets({top:Math.ceil(hud.bottom-a.top),bottom:Math.ceil(a.bottom-dock.top)+16,left:20,right:49});r.fit(g.world,g.hudInsets,'play',true);g.setHudInsets=()=>{};}
+    const rect=b=>b?{x:b.x,y:b.y,w:b.width,h:b.height}:null;
+    const pond=g.world.lv.zone.map(z=>[r.project(z.x-z.a,z.z-(z.t==='c'?z.a:z.b)),r.project(z.x+z.a,z.z+(z.t==='c'?z.a:z.b))]);
+    return {touch:navigator.maxTouchPoints,css:[innerWidth,innerHeight],rect:rect(a),hud:rect(hud),tray:rect(tray),pond};
+  });
+  const fingers=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y,radiusX:7,radiusY:7,id:0}]});
+  const count=portrait?{start:27,end:62,release:90}:{start:6,end:29,release:51};
+  const timing=[];
   const dir=resolve(ROOT,'frames',id);mkdirSync(dir,{recursive:true});
   let from=null,target=null;
   if(meta.scene==='drag'){
@@ -138,58 +189,84 @@ async function record(p,id,meta) {
     const b=await toy.boundingBox();
     if(!b)throw Error('Duck tray hit did not have a position');
     from={ x:b.x+b.width/2, y:b.y+b.height/2 };
-    target=await p.evaluate(()=>{const q=RA.game.renderer.project(.75,.18);return{x:q.x,y:q.y+30};});
+    target=await p.evaluate(touch=>{const q=RA.game.renderer.project(.60,.25);return{x:q.x,y:q.y+(touch?58:30)};},portrait);
+    if(portrait&&(!control.tray||control.tray.y+control.tray.h>css.height-45||target.y>=control.tray.y))throw Error('Portrait tray framing is not safely usable: '+JSON.stringify({control,target}));
   }
   for(let i=0;i<meta.frames;i++){
     if(meta.scene==='drag'){
-      if(i===6){await p.mouse.move(from.x,from.y);await p.mouse.down();}
-      if(i>=7&&i<=29){
-        const u=(i-6)/23,s=u*u*(3-2*u);
-        await p.mouse.move(from.x+(target.x-from.x)*s,target.y+(from.y-target.y)*(1-s)-58*Math.sin(Math.PI*u));
+      if(i===count.start){if(portrait)await fingers('touchStart',from.x,from.y);else{await p.mouse.move(from.x,from.y);await p.mouse.down();}}
+      if(i>count.start&&i<=count.end){
+        const u=(i-count.start)/(count.end-count.start),s=u*u*(3-2*u);
+        const x=from.x+(target.x-from.x)*s,y=target.y+(from.y-target.y)*(1-s)-30*Math.sin(Math.PI*u);
+        if(portrait)await fingers('touchMove',x,y);else await p.mouse.move(x,y);
       }
-      if(i===51)await p.mouse.up();
+      if(i===count.release){if(portrait)await fingers('touchEnd');else await p.mouse.up();}
     }
-    const info=await p.evaluate(({i,scene})=>{
+    if(portrait&&((meta.scene==='merge'&&[26,63,109].includes(i))||(meta.scene==='chain'&&i===41))){
+      const q=await p.evaluate(({i,scene})=>{
+        const w=RA.game.world,r=RA.game.renderer;
+        if(scene==='chain')return r.project(-1.12,-1.52);
+        const b=w.aliveBalls().sort((a,b)=>a.z-b.z)[0];if(!b)return null;
+        return r.project(b.x,b.z-.8);
+      },{i,scene:meta.scene});
+      if(q)await p.touchscreen.tap(Math.round(q.x),Math.round(q.y));
+    }
+    const info=await p.evaluate(({i,scene,portrait,release})=>{
       const {game:g}=RA,w=g.world,r=g.renderer;
       RA.logicalFrame=i;
       RA.setStep(i/30);
-      if(scene==='merge'&&[6,37,64].includes(i)&&w.aliveBalls().length){
+      if(!portrait&&scene==='merge'&&[6,37,64].includes(i)&&w.aliveBalls().length){
         const b=w.aliveBalls().sort((a,b)=>a.x-b.x)[0];w.tap(b.x-.8,b.z);
       }
-      if(scene==='chain'&&i===10)w.use(-1.9,0);
-      if(scene==='sail'&&i===5){const b=w.bodies.find(x=>x.kind==='sail');if(b)w.aim(b.id,-1.55,2.4);}
-      if(scene==='chute'&&i>=70&&i<=94&&i%6===4){const a=w.air.find(x=>x.chute>0);if(a)w.puff(a,a.x-1,a.z);}
+      if(!portrait&&scene==='chain'&&i===10)w.use(-1.9,0);
+      if(portrait&&scene==='frog'&&i===31){const b=w.bodies.find(x=>x.kind==='frog');if(b)w.aim(b.id,2.45,2.45);}
+      if(scene==='sail'&&i===(portrait?31:5)){ const b=w.bodies.find(x=>x.kind==='sail');if(b)w.aim(b.id,-1.55,2.4);}
+      if(scene==='chute'&&(portrait?[84,101,121,149].includes(i):i>=70&&i<=94&&i%6===4)){const a=w.air.find(x=>x.chute>0);if(a)w.puff(a,a.x-1,a.z);}
       const before=r.framesSubmitted;
       g.frame(RA.now+i*1000/30);
       r.g.finish();
       if(r.framesSubmitted<=before)throw Error('Not a fresh render at frame '+i);
       const ge=r.g.getError();if(r.blocked||r.g.isContextLost()||ge)throw Error('WebGL frame '+i+': '+ge);
       if(scene==='drag'){
-        const h=g.hand; if(i<=52) RA.hold.push({i,kind:h?.kind,valid:h?.valid,active:h?.active,land:h?.land??null,x:h?.x,z:h?.z});
+        const h=g.hand; if(i<=release+1) RA.hold.push({i,kind:h?.kind,valid:h?.valid,active:h?.active,touch:h?.touch,land:h?.land??null,x:h?.x,z:h?.z});
         const entity=w.air.find(x=>x.kind==='duck')||w.bodies.findLast(x=>x.kind==='duck');
-        if(entity&&i>=50&&i<=85)RA.phys.push({i,x:entity.x,z:entity.z,y:entity.y});
+        if(entity&&i>=release-1&&i<=release+38)RA.phys.push({i,x:entity.x,z:entity.z,y:entity.y});
       }
-      return [r.w,r.h];
-    },{i,scene:meta.scene});
-    if(info[0]!==1920||info[1]!==1080)throw Error('Unexpected frame dimensions: '+info.join('x'));
-    await p.screenshot({path:resolve(dir,String(i).padStart(4,'0')+'.jpg'),type:'jpeg',quality:94,timeout:30000});
+      return [r.g.drawingBufferWidth,r.g.drawingBufferHeight,g.world.tick];
+    },{i,scene:meta.scene,portrait,release:count.release});
+    if(info[0]!==pixels[0]||info[1]!==pixels[1])throw Error('Unexpected native frame dimensions: '+info.join('x'));
+    timing.push({frame:i,pts:i/FPS,tick:info[2]});
+    const file=resolve(dir,String(i).padStart(4,'0')+'.jpg');
+    await p.screenshot({path:file,type:'jpeg',quality:94,scale:'device',timeout:30000});
+    if(i===0){
+      const size=execFileSync('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=width,height','-of','csv=p=0',file],{encoding:'utf8'}).trim();
+      if(size!==pixels.join(','))throw Error('Frame capture did not retain native pixels: '+size);
+    }
     if(i%35===0)console.log(id+' '+i+'/'+meta.frames);
   }
-  const events=await p.evaluate(()=>({events:RA.events,stats:RA.game.world.stats,hold:RA.hold,drop:RA.phys,framesSubmitted:RA.game.renderer.framesSubmitted,glError:RA.game.renderer.g.getError(),contextLost:RA.game.renderer.g.isContextLost()}));
+  const events=await p.evaluate(()=>({events:RA.events,stats:RA.game.world.stats,hold:RA.hold,drop:RA.phys,framesSubmitted:RA.game.renderer.framesSubmitted,glError:RA.game.renderer.g.getError(),contextLost:RA.game.renderer.g.isContextLost(),input:RA.input,adapter:RA.game.renderer.g.getParameter(RA.game.renderer.g.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL??RA.game.renderer.g.RENDERER)}));
+  if(portrait&&meta.scene==='drag'){
+    const land=events.events.find(x=>x.event==='land'&&x.kind==='duck');
+    const marked=events.hold.find(x=>x.i===count.release-1);
+    const fall=events.drop.filter(x=>x.y>0);
+    const genuine=events.input.some(x=>x.type==='pointerup'&&x.trusted&&x.pointerType==='touch');
+    if(!land||!marked?.touch||!marked?.land||!genuine||fall.length<8||Math.hypot(land.x-marked.land.x,land.z-marked.land.z)>1e-5)throw Error('Missing natural touch release / ballistic alignment');
+  }
   const test={merge:['merge','capture'],drag:['drop','land'],chain:['explode'],sail:['sail_trim'],chute:['gift','puff'],frog:['hop']}[meta.scene];
   for(const e of test){ if(!events.events.some(x=>x.event===e))console.warn(id+' has no '+e+' in captured segment (see journal)'); }
   const out=resolve(ROOT,'selects',id+'.mp4');
   ff(['-framerate',String(FPS),'-start_number','0','-i',resolve(dir,'%04d.jpg'),'-an','-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-color_primaries','bt709','-color_trc','bt709','-colorspace','bt709','-movflags','+faststart',out]);
-  const key=({merge:25,drag:46,chain:36,sail:54,chute:78,frog:30})[meta.scene];
+  const key=(portrait?{merge:44,drag:85,chain:58,sail:103,chute:111,frog:56}:{merge:25,drag:46,chain:36,sail:54,chute:78,frog:30})[meta.scene];
   const proof=resolve(ROOT,'proof',id+'.jpg');
   ff(['-i',resolve(dir,String(key).padStart(4,'0')+'.jpg'),'-vf','scale=960:-2:flags=lanczos','-frames:v','1','-q:v','2',proof]);
-  report.takes.push({id,frames:meta.frames,variant:meta.text,pixels:[1920,1080],fps:FPS,length:meta.frames/FPS,bytes:statSync(out).size,mode:meta.hud?'native HUD':'capture-only closer camera, clean plate',...events});
+  report.takes.push({id,frames:meta.frames,variant:meta.text,pixels,control,timing,fps:FPS,length:meta.frames/FPS,bytes:statSync(out).size,mode:meta.hud?'native HUD':'capture-only closer camera, clean plate',...events});
   writeFileSync(resolve(ROOT,id+'.json'),JSON.stringify(report.takes.at(-1),null,2)+'\n');
   console.log('DONE '+id+' '+statSync(out).size+' bytes '+JSON.stringify(events.stats));
 }
 try{
   if(requested.includes('--runtime')){const p=await open();try{await runtime(p);}finally{await p.close();}}
-  for(const id of names){const p=await open();try{await stage(p,captures[id]);await record(p,id,captures[id]);}finally{await p.close();}}
+  if(portrait&&names.length){const p=await open();try{for(const id of names){await stage(p,captures[id]);await record(p,id,captures[id]);}}finally{await p.close();}}
+  else for(const id of names){const p=await open();try{await stage(p,captures[id]);await record(p,id,captures[id]);}finally{await p.close();}}
   if(errors.length)throw Error(errors.join('\n'));
 }finally{
   writeFileSync(resolve(ROOT,'capture-report.json'),JSON.stringify(report,null,2)+'\n');

@@ -29,3 +29,26 @@ submitted, and GL status so editors can distinguish footage of a mechanism
 from a staged angle.
 
 Do not put recorded frames, videos, or extracted audio in Git.
+
+## Mobile portrait rushes
+
+Use `node scripts/ad-capture.mjs --portrait` for separate 9:16 source takes.
+The browser emulates a 540 × 960 touch viewport at DPR 2, and the first
+frame must pass a 1080 × 1920 device-pixel and drawing-buffer check. The
+portrait path preserves the real HUD, stage, and tray, and adds only capture
+safe-area insets. It neither crops nor reuses 16:9 footage. The tray, merge,
+and bomb input uses the game’s own touch/pointer handlers. The held-to-land
+capture compares the predicted marker against the actual world touchdown.
+
+Portrait rushes run 6.2–7.5 seconds without editorial cuts, with room to trim
+around the action. The game’s original camera and render code still draw the
+scene. Lab placements, a few auxiliary local drops of spray, and less
+global bomb shake are offline direction, not a gameplay patch. A new browser
+profile and output tree are used for each capture; production is untouched.
+
+Put `RIPPLE_CAPTURE_DIR` at the same portrait output path when running audio
+conforming. Set `RIPPLE_SOFTWARE_GL=1` to explicitly use SwiftShader where
+available; it requires a compatible Chrome that ships the graphics library.
+The real-time fence queue is drained only when recording; every recorded draw
+is completed before screenshot. This is not a real-time physical-phone FPS
+benchmark. Run live probes separately; do not infer device FPS from the MP4.
