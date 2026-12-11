@@ -1,0 +1,133 @@
+{
+  "device": "Desktop Chrome, 375x667 DPR2; not physical iPhone",
+  "results": [
+    {
+      "forceManual": false,
+      "levels": [
+        {
+          "level": 12,
+          "foliageVertices": 12852,
+          "pending": 3,
+          "glError": 0
+        },
+        {
+          "level": 13,
+          "foliageVertices": 11061,
+          "pending": 3,
+          "glError": 0
+        },
+        {
+          "level": 14,
+          "foliageVertices": 9252,
+          "pending": 3,
+          "glError": 0
+        },
+        {
+          "level": 15,
+          "foliageVertices": 8496,
+          "pending": 3,
+          "glError": 0
+        },
+        {
+          "level": 16,
+          "foliageVertices": 6840,
+          "pending": 3,
+          "glError": 0
+        },
+        {
+          "level": 17,
+          "foliageVertices": 8991,
+          "pending": 3,
+          "glError": 0
+        },
+        {
+          "level": 18,
+          "foliageVertices": 9378,
+          "pending": 3,
+          "glError": 0
+        },
+        {
+          "level": 19,
+          "foliageVertices": 8424,
+          "pending": 3,
+          "glError": 0
+        },
+        {
+          "level": 20,
+          "foliageVertices": 10242,
+          "pending": 3,
+          "glError": 0
+        }
+      ],
+      "recovery": {
+        "rebuiltScenery": true,
+        "preservedWorld": true,
+        "glError": 0
+      }
+    },
+    {
+      "forceManual": true,
+      "levels": [
+        {
+          "level": 12,
+          "foliageVertices": 12852,
+          "pending": 3,
+          "glError": 0
+        },
+        {
+          "level": 13,
+          "foliageVertices": 11061,
+          "pending": 3,
+          "glError": 0
+        },
+        {
+          "level": 14,
+          "foliageVertices": 9252,
+          "pending": 3,
+          "glError": 0
+        },
+        {
+          "level": 15,
+          "foliageVertices": 8496,
+          "pending": 3,
+          "glError": 0
+        },
+        {
+          "level": 16,
+          "foliageVertices": 6840,
+          "pending": 3,
+          "glError": 0
+        },
+        {
+          "level": 17,
+          "foliageVertices": 8991,
+          "pending": 3,
+          "glError": 0
+        },
+        {
+          "level": 18,
+          "foliageVertices": 9378,
+          "pending": 3,
+          "glError": 0
+        },
+        {
+          "level": 19,
+          "foliageVertices": 8424,
+          "pending": 3,
+          "glError": 0
+        },
+        {
+          "level": 20,
+          "foliageVertices": 10242,
+          "pending": 3,
+          "glError": 0
+        }
+      ],
+      "recovery": {
+        "rebuiltScenery": true,
+        "preservedWorld": true,
+        "glError": 0
+      }
+    }
+  ]
+}

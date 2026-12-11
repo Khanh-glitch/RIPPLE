@@ -3,12 +3,15 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { writeFileSync } from 'node:fs';
+import { build } from 'esbuild';
 
 const modulePath = process.env.RIPPLE_PLAYWRIGHT_MODULE;
 const playwright = await import(modulePath ? pathToFileURL(modulePath).href : 'playwright');
 const url = process.env.RIPPLE_TEST_URL || 'http://127.0.0.1:4173';
 const engines = (process.env.RIPPLE_TEST_BROWSERS || 'chromium,webkit').split(',');
-const ids = [...Array.from({ length: 11 }, (_, i) => `1-${i + 1}`), ...Array.from({ length: 9 }, (_, i) => `2-${i + 1}`)];
+const data = await build({ stdin: {contents:'export {ALL_LEVELS} from "./src/engine/levels"; export {OBJECTS} from "./src/engine/defs";',resolveDir:process.cwd()},bundle:true,format:'esm',platform:'node',write:false });
+const { ALL_LEVELS, OBJECTS } = await import(`data:text/javascript;base64,${Buffer.from(data.outputFiles[0].text).toString('base64')}`);
+const ids = ALL_LEVELS.map(level => level.id);
 const results = [];
 
 for (const engine of engines) {
@@ -46,15 +49,16 @@ for (const engine of engines) {
         assert.equal(await brief.locator('h2').count(), 1);
         assert.equal(await page.locator('#stage canvas').count(), 2);
         const text = await brief.innerText();
-        if ([11, 16, 17, 18, 19].includes(index)) {
+        if (ALL_LEVELS[index].stars.flat().some(c => c.k === 'assist' && c.kind === 'wind')) {
           assert.match(text, lang === 'vi' ? /Gió đưa bóng/ : /Wind carries/);
-          assert.doesNotMatch(text, lang === 'vi' ? /Để đạt 3 sao, hãy mang[^\n]*Gió/ : /For 3 stars, equip[^\n]*Wind/);
         }
-        if (index === 12) {
-          // A genuine toy requirement must still be shown when unequipped.
-          const duck = brief.locator('.tool-pick button').filter({ hasText: lang === 'vi' ? 'Vịt cao su' : 'Rubber Duck' });
-          if ((await duck.getAttribute('class'))?.includes('sel')) await duck.click();
-          assert.match(await brief.innerText(), lang === 'vi' ? /Để đạt 3 sao, hãy mang.*Vịt cao su/ : /For 3 stars, equip.*Rubber Duck/);
+        const requirement = ALL_LEVELS[index].stars.flat().find(c => c.k === 'object' || (c.k === 'assist' && c.kind !== 'wind'));
+        if (requirement) {
+          const name = OBJECTS[requirement.kind].name[lang];
+          const toy = brief.locator('.tool-pick button').filter({ hasText: name });
+          if ((await toy.getAttribute('class'))?.includes('sel')) await toy.click();
+          const reminder = brief.locator('.chip').filter({hasText: lang === 'vi' ? 'Để đạt 3 sao, hãy mang' : 'For 3 stars, equip'});
+          assert((await reminder.innerText()).includes(name), 'real toy requirement reminder missing');
         }
         // Actual Start button: the former GPU-only tests skipped the brief.
         await brief.locator('.btn-primary').click();

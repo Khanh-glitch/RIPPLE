@@ -10,6 +10,8 @@
 
 Tap the water to make a wave. Choose your angle, merge balls of the same color and tier, then guide them into a matching hole.
 
+**Chapter 02 · Breeze:** nine wind-driven levels add sailboats, orientable windbreaks, drift anchors, floating timber, living reeds and lily gardens. Water Lab includes five wind presets and all ten toys. See the [integrated upgrade notes and verification](docs/chapter-02-breeze.md).
+
 <a href="https://ripple-five-xi.vercel.app/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/6b86b122244390388681da6b79deaac6f9143132/docs/showcase/readme-v3/gameplay-still.webp"/><img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/6b86b122244390388681da6b79deaac6f9143132/docs/showcase/readme-v3/gameplay.webp" width="100%" alt="Real gameplay: waves merge two yellow balls and guide the larger ball into a matching hole"/></picture></a>
 
 <p align="center"><sub>Mouse or touch · Learn by playing · Water and toy sounds follow your actions</sub></p>
@@ -34,7 +36,7 @@ Every toy changes how the water and balls move. Try them one at a time, then dis
 The **duck** anchors a springy rebound point; release it to drift with the water. The **pebble** gives one ball a precise nudge when a small correction is all you need.
 
 <details>
-<summary><strong>Meet all seven toys</strong></summary>
+<summary><strong>Meet the seven Stillwater toys</strong></summary>
 
 | Toy | Role | After the drop |
 | :-- | :-- | :-- |
@@ -57,7 +59,7 @@ Drag a toy from the tray onto the water, or select one and tap its landing spot.
 <table>
 <tr>
 <td width="50%" valign="top"><img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/6b86b122244390388681da6b79deaac6f9143132/docs/showcase/readme-v3/mode-stillwater.webp" width="100%" alt="Stillwater level nine with its objectives, colored holes and toy tray, shown in English"/><br/><strong>STILLWATER / 11 levels, 33 stars</strong><br/>Read the layout, spend your coins carefully and unlock toys as you go</td>
-<td width="50%" valign="top"><img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/6b86b122244390388681da6b79deaac6f9143132/docs/showcase/readme-v3/mode-lab.webp" width="100%" alt="Water Lab with its full seven-toy tray and toys on the water, shown in English"/><br/><strong>WATER LAB / Follow your curiosity</strong><br/>All seven toys from the start, plus seven focused toy trials</td>
+<td width="50%" valign="top"><img src="https://raw.githubusercontent.com/Khanh-glitch/RIPPLE/6b86b122244390388681da6b79deaac6f9143132/docs/showcase/readme-v3/mode-lab.webp" width="100%" alt="Water Lab with its full seven-toy tray and toys on the water, shown in English"/><br/><strong>WATER LAB / Follow your curiosity</strong><br/>All ten toys from the start, plus focused toy trials and five wind presets</td>
 </tr>
 </table>
 
@@ -127,7 +129,7 @@ Open **http://127.0.0.1:5173/**. Source changes trigger a rebuild; reload the pa
 <summary><strong>Check, build & deploy</strong></summary>
 
 ```sh
-npm run typecheck
+npx tsc --noEmit
 npm run build
 npm run preview
 ```

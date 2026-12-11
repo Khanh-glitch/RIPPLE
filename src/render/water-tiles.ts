@@ -44,7 +44,8 @@ export function waterTiles(width: number, height: number, center: number[], half
     }
     for (let i = 0; i < tn; i++) {
       const o = i * 4;
-      if (hits(terrain[o], terrain[o + 1], terrain[o + 2] + .95)) tile.terrain.push(i);
+      // New organic shoreline radius: 1 + .075 sin + .05 cos + .028 sin.
+      if (hits(terrain[o], terrain[o + 1], terrain[o + 2] * 1.153 + 1.05)) tile.terrain.push(i);
     }
     tiles.push(tile);
   }

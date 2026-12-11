@@ -1,6 +1,6 @@
 // WebGL2 pond renderer + effects director. Consumes the simulation state and its event stream.
 import { inflateSync } from "fflate";
-import { World, GRAV, PHYS, predictLanding, type Body, type Ev } from "../engine/world";
+import { World, GRAV, PHYS, predictArc, predictLanding, sailPolar, type Body, type Ev } from "../engine/world";
 import { GRID, HX, HZ } from "../engine/water";
 import { COLORS, OBJECTS, TOOL_RULES, radiusOf, holeRadius, type ObjKind } from "../engine/defs";
 import { framePond, type FrameInsets } from "./framing";
@@ -9,10 +9,13 @@ import { bootWaterUrl as bedURL } from "../boot";
 import { vertWater, fragWater, vertMesh, fragMesh, vertPart, fragPart } from "./shaders";
 import { orient, ident4, mul4, pivotRot, type M4 } from "./mat";
 import { WN, WZ } from "../engine/wind";
-import { Nature } from "./nature";
+import { MAX_FOLIAGE_VERTS, Nature } from "./nature";
 import { GpuFrameQueue, MAX_GPU_FRAMES } from "./frame-queue";
 import { waterTiles } from "./water-tiles";
 import { supportsFloatFiltering } from "./float-filter";
+import { getProcMeshes } from "./meshes";
+import { FloraPass, vertFlora, fragFlora } from "./flora";
+import { emitScenery } from "./scenery";
 
 interface Pack {
   data: string;
@@ -38,15 +41,23 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 // Visual radius (model scale) used while a toy is in the air / in the hand.
-export const FLY_R: Record<ObjKind, number> = { pebble: 0.34, bowling: 0.55, duck: 0.62, sponge: 0.6, bomb: 0.46, fish: 0.42, frog: 0.4 };
+export const FLY_R: Record<ObjKind, number> = {
+  pebble: 0.34, bowling: 0.55, duck: 0.62, sponge: 0.6, bomb: 0.46, fish: 0.42, frog: 0.4,
+  vane: 0.72, sail: 0.58, drogue: 0.42,
+};
 // How much of the model hangs below the waterline (in model units).
-const DRAFT: Record<string, number> = { pebble: 0.15, bowling: 0.9, duck: 0.28, sponge: 0.3, bomb: 0.85, fish: 0.22, frog: 0.2 };
+const DRAFT: Record<string, number> = {
+  pebble: 0.15, bowling: 0.9, duck: 0.28, sponge: 0.3, bomb: 0.85, fish: 0.22, frog: 0.2,
+  vane: 0.0, sail: 0.0, drogue: 0.0,
+};
 
 interface Mesh {
   vao: WebGLVertexArrayObject;
   n: number;
   long: boolean;
   donor: boolean;
+  proc?: boolean;
+  mat?: 0 | 1 | 2 | 3;
   rig: Pack["rig"];
 }
 interface Particle {
@@ -67,6 +78,7 @@ interface Wob { a: number; ph: number; t: number; dx: number; dz: number }
 export interface HeldToy {
   kind: ObjKind;
   x: number; z: number; y: number;
+  vx?: number; vz?: number;
   yaw: number; tx: number; tz: number; // tilt lean
   valid: boolean;
   land: { x: number; z: number; speed: number } | null;
@@ -95,10 +107,16 @@ export class PondRenderer {
   private fieldSlots: FieldSlot[] = [];
   fieldData = new Float32Array(GRID.nx * GRID.nz * 4);
   meshes = new Map<string, Mesh>();
+  procMeshes = new Map<string, Mesh>();
   sphere!: Mesh;
   private buoyBuf!: WebGLBuffer;
   private buoyData = new Float32Array(0);
+  private flora: FloraPass | null = null;
+  private floraPalette = new Float32Array(CRGB.flat());
+  private foliageSlots: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer }[] = [];
+  folVAO!: WebGLVertexArrayObject; folBuf!: WebGLBuffer; folData = new Float32Array(MAX_FOLIAGE_VERTS * 10);
   partVAO!: WebGLVertexArrayObject; partBuf!: WebGLBuffer; partData = new Float32Array(2600 * 10);
+  private thumbsBaked = false;
   center = [0, 0]; half = [6, 10]; target = { c: [0, 0], h: [6, 10] }; fitKey = "";
   quality: "auto" | "high" | "low" = "auto";
   // Keep the configured pixel density stable. Backpressure controls throughput,
@@ -198,10 +216,11 @@ export class PondRenderer {
   private initGpu() {
     const g = this.g;
     const generation = ++this.generation;
-    this.loc.clear(); this.meshes.clear();
+    this.loc.clear(); this.meshes.clear(); this.procMeshes.clear();
     this.frameQueue.reset();
     this.fieldWorld = null; this.fieldRev = -1;
     this.fieldSlots = [];
+    this.flora = null; // context-owned resources are rebuilt lazily after restoration
     this.bedReady = false; this.recoveryError = false;
     // Same RGBA32F field and exact sample coordinates. If float filtering
     // is unavailable, compile the original four-fetch interpolation.
@@ -291,6 +310,130 @@ export class PondRenderer {
       g.enableVertexAttribArray(l);
       g.vertexAttribPointer(l, n, g.FLOAT, false, 40, off * 4);
     }
+    // Match the fenced texture slots: never overwrite vegetation still in flight.
+    this.foliageSlots = [];
+    for (let i = 0; i < this.fieldSlots.length; i++) {
+      this.folVAO = g.createVertexArray()!;
+      g.bindVertexArray(this.folVAO);
+      this.folBuf = g.createBuffer()!;
+      g.bindBuffer(g.ARRAY_BUFFER, this.folBuf);
+      g.bufferData(g.ARRAY_BUFFER, this.folData.byteLength, g.DYNAMIC_DRAW);
+      for (const [name, n, off] of [["aPos", 3, 0], ["aNormal", 3, 3], ["aDonor", 4, 6]] as const) {
+        const l = g.getAttribLocation(this.mp, name);
+        if (l < 0) continue;
+        g.enableVertexAttribArray(l);
+        g.vertexAttribPointer(l, n, g.FLOAT, false, 40, off * 4);
+      }
+      const rigLoc = g.getAttribLocation(this.mp, "aRig");
+      if (rigLoc >= 0) { g.disableVertexAttribArray(rigLoc); g.vertexAttrib1f(rigLoc, 0); }
+      this.foliageSlots.push({ vao: this.folVAO, buffer: this.folBuf });
+    }
+    g.bindVertexArray(null);
+    if (!this.thumbsBaked) {
+      this.thumbsBaked = true;
+      try { this.bakeProcThumbs(); } catch { /* leave empty fallback if offscreen FBO unsupported */ }
+    }
+  }
+
+  private procMesh(name: string): Mesh | null {
+    let m = this.procMeshes.get(name);
+    if (m) return m;
+    const raw = getProcMeshes()[name];
+    if (!raw) return null;
+    const g = this.g;
+    const vao = g.createVertexArray()!;
+    g.bindVertexArray(vao);
+    const vbo = g.createBuffer()!;
+    g.bindBuffer(g.ARRAY_BUFFER, vbo);
+    g.bufferData(g.ARRAY_BUFFER, raw.verts, g.STATIC_DRAW);
+    for (const [attr, n, off] of [["aPos", 3, 0], ["aNormal", 3, 3], ["aDonor", 4, 6]] as const) {
+      const l = g.getAttribLocation(this.mp, attr);
+      if (l < 0) continue;
+      g.enableVertexAttribArray(l);
+      g.vertexAttribPointer(l, n, g.FLOAT, false, 40, off * 4);
+    }
+    const rigLoc = g.getAttribLocation(this.mp, "aRig");
+    if (rigLoc >= 0) { g.disableVertexAttribArray(rigLoc); g.vertexAttrib1f(rigLoc, 0); }
+    const ibo = g.createBuffer()!;
+    g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, ibo);
+    g.bufferData(g.ELEMENT_ARRAY_BUFFER, raw.idx, g.STATIC_DRAW);
+    g.bindVertexArray(null);
+    m = { vao, n: raw.idx.length, long: false, donor: true, proc: true, mat: raw.mat, rig: [] };
+    this.procMeshes.set(name, m);
+    return m;
+  }
+
+  /** Render crisp studio-lit transparent 3D thumbnails for the Breeze wind toys using the exact live PBR shader. */
+  private bakeProcThumbs() {
+    const g = this.g;
+    const S = 144;
+    const fbo = g.createFramebuffer();
+    const tex = g.createTexture();
+    const rb = g.createRenderbuffer();
+    if (!fbo || !tex || !rb) return;
+    g.bindTexture(g.TEXTURE_2D, tex);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, S, S, 0, g.RGBA, g.UNSIGNED_BYTE, null);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
+    g.bindRenderbuffer(g.RENDERBUFFER, rb);
+    g.renderbufferStorage(g.RENDERBUFFER, g.DEPTH_COMPONENT16, S, S);
+    g.bindFramebuffer(g.FRAMEBUFFER, fbo);
+    g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, tex, 0);
+    g.framebufferRenderbuffer(g.FRAMEBUFFER, g.DEPTH_ATTACHMENT, g.RENDERBUFFER, rb);
+    if (g.checkFramebufferStatus(g.FRAMEBUFFER) !== g.FRAMEBUFFER_COMPLETE) {
+      g.bindFramebuffer(g.FRAMEBUFFER, null);
+      g.deleteFramebuffer(fbo); g.deleteTexture(tex); g.deleteRenderbuffer(rb);
+      return;
+    }
+    g.viewport(0, 0, S, S);
+    g.enable(g.DEPTH_TEST);
+    g.depthFunc(g.LEQUAL);
+    g.disable(g.BLEND);
+    g.useProgram(this.mp);
+    g.activeTexture(g.TEXTURE0);
+    g.bindTexture(g.TEXTURE_2D, this.fieldTex);
+    g.uniform1i(this.U(this.mp, "uField"), 0);
+    g.uniform1f(this.U(this.mp, "uTime"), 0);
+    const px = new Uint8Array(S * S * 4);
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = S;
+    const c2 = cv.getContext("2d")!;
+    const img = c2.createImageData(S, S);
+    const capture = (kind: "sail" | "vane" | "drogue", draw: () => void) => {
+      g.clearColor(0, 0, 0, 0);
+      g.clearDepth(1);
+      g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
+      draw();
+      g.readPixels(0, 0, S, S, g.RGBA, g.UNSIGNED_BYTE, px);
+      for (let y = 0; y < S; y++) {
+        const src = (S - 1 - y) * S * 4;
+        img.data.set(px.subarray(src, src + S * 4), y * S * 4);
+      }
+      c2.putImageData(img, 0, 0);
+      THUMBS[kind] = cv.toDataURL("image/png");
+    };
+    capture("sail", () => {
+      g.uniform2fv(this.U(this.mp, "uCenter"), [0.05, 0.28]);
+      g.uniform2fv(this.U(this.mp, "uHalf"), [1.28, 1.28]);
+      this.drawSailComposite(0, -0.05, 0.55, 0.88, 1.05, -0.42, 0.14, 0.85, 0, 0.25, false);
+    });
+    capture("vane", () => {
+      g.uniform2fv(this.U(this.mp, "uCenter"), [0, 0.08]);
+      g.uniform2fv(this.U(this.mp, "uHalf"), [1.55, 1.55]);
+      this.drawVaneComposite(0, 0.0, 0.28, 1.0, 0.44, [0.1, 1, 0.42], 0.55, false);
+    });
+    capture("drogue", () => {
+      g.uniform2fv(this.U(this.mp, "uCenter"), [-0.14, 0.04]);
+      g.uniform2fv(this.U(this.mp, "uHalf"), [1.45, 1.45]);
+      const dc = this.procMesh("drogue_chute");
+      if (dc) this.drawMesh(dc, { pos: [0.05, -0.1, 0.12], scale: [0.88, 0.88, 0.88], yaw: -1.18, n: [0.05, 1, 0.45], clip: false, mat: 3 });
+      const df = this.procMesh("drogue_float");
+      if (df) this.drawMesh(df, { pos: [-0.46, 0.35, -0.12], scale: [0.58, 0.58, 0.58], yaw: 0.4, n: [-0.24, 1, 0.48], clip: false, mat: 0 });
+    });
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+    g.deleteFramebuffer(fbo);
+    g.deleteTexture(tex);
+    g.deleteRenderbuffer(rb);
+    g.viewport(0, 0, this.canvas.width, this.canvas.height);
   }
 
   /** Leave enough frames in flight to overlap CPU/GPU work, without a growing queue. */
@@ -619,7 +762,34 @@ export class PondRenderer {
           else this.pop(Math.max(-HX + 2, Math.min(HX - 2, e.x)), e.z, lang === "vi" ? "trôi xa" : "drifted", "#ffb0b8", 15, 1.1, 24);
           break;
         case "terrainhit":
+        case "wood_knock":
           this.droplets(e.x, e.z, 4, 0.9, 1.7, 0.1, 0.05);
+          break;
+        case "reed_brush":
+          for (let i = 0; i < 4; i++) this.emit({ x: e.x + rnd(-0.2, 0.2), y: 0.22, z: e.z + rnd(-0.2, 0.2), vx: rnd(-0.7, 0.7), vz: rnd(-0.7, 0.7), vy: rnd(0.4, 1.2), size: rnd(0.05, 0.09), life: 0.55, kind: 4, col: [0.55, 0.82, 0.42, 0.85], g: 4.5, drag: 2.8 });
+          break;
+        case "sail_trim":
+          this.flashes.push({ x: e.x, z: e.z, t: 0, life: 0.45, color: "#aefaf2", r: 0.95, kind: "ring" });
+          this.wobble(e.id, 0.18);
+          break;
+        case "sail_luff":
+          for (let i = 0; i < 4; i++) this.emit({ x: e.x + rnd(-0.2, 0.2), y: 0.75, z: e.z + rnd(-0.2, 0.2), vx: rnd(-0.8, 0.8), vz: rnd(-0.8, 0.8), vy: rnd(0.2, 0.6), size: rnd(0.28, 0.52), life: 0.42, kind: 3, col: [1, 0.92, 0.86, 0.28], g: 0, drag: 3 });
+          break;
+        case "vane_set":
+          this.flashes.push({ x: e.x, z: e.z, t: 0, life: 0.5, color: "#7dffe0", r: 1.25, kind: "ring" });
+          this.wobble(e.id, 0.16);
+          break;
+        case "drogue_lock":
+          this.flashes.push({ x: e.x, z: e.z, t: 0, life: 0.55, color: "#ffbd6b", r: 0.88, kind: "ring" });
+          this.ring(e.x, e.z, 0.42);
+          break;
+        case "drogue_release":
+          this.flashes.push({ x: e.x, z: e.z, t: 0, life: 0.5, color: "#7dffe0", r: 1.1, kind: "ring" });
+          this.droplets(e.x, e.z, 10, 1.4, 2.8, 0.2, 0.065);
+          this.pop(e.x, e.z - 0.45, lang === "vi" ? "thả neo!" : "cast off!", "#c8fff0", 15, 0.95, 24);
+          break;
+        case "finale_exhale":
+          this.flashes.push({ x: 0, z: 0, t: 0, life: 1.9, color: "#d8fff8", r: 5.5, kind: "ring" });
           break;
         case "spawn":
           this.flashes.push({ x: e.x, z: e.z, t: 0, life: 0.5, color: COLORS[e.color].hex, r: 0.8, kind: "ring" });
@@ -725,7 +895,7 @@ export class PondRenderer {
   }
 
   private drawMesh(m: Mesh, o: {
-    pos: number[]; scale: number[]; yaw: number; n?: number[]; color?: number[]; alpha?: number; clip?: boolean; symbol?: number; tier?: number;
+    pos: number[]; scale: number[]; yaw: number; n?: number[]; color?: number[]; alpha?: number; clip?: boolean | "sub"; mat?: 0 | 1 | 2 | 3; symbol?: number; tier?: number;
     gloss?: number; flash?: number; deep?: number; glow?: number[]; rig?: Float32Array | null;
   }, instances = 0) {
     const g = this.g, mp = instances ? this.bp : this.mp;
@@ -735,8 +905,9 @@ export class PondRenderer {
     g.uniformMatrix3fv(this.U(mp, "uM"), false, this.mrot);
     g.uniform3fv(this.U(mp, "uPos"), o.pos);
     g.uniform3fv(this.U(mp, "uScale"), o.scale);
-    g.uniform1f(this.U(mp, "uQ"), m.donor ? 32767 / 16000 : 1);
+    g.uniform1f(this.U(mp, "uQ"), m.proc ? 1 : m.donor ? 32767 / 16000 : 1);
     g.uniform1i(this.U(mp, "uModel"), m.donor ? 1 : 0);
+    g.uniform1i(this.U(mp, "uMat"), o.mat ?? m.mat ?? 0);
     g.uniform3fv(this.U(mp, "uColor"), o.color || [1, 1, 1]);
     g.uniform3fv(this.U(mp, "uGlow"), o.glow || [0, 0, 0]);
     g.uniform1f(this.U(mp, "uGloss"), o.gloss ?? 0.7);
@@ -745,12 +916,90 @@ export class PondRenderer {
     g.uniform1f(this.U(mp, "uDeep"), o.deep ?? 0);
     g.uniform1f(this.U(mp, "uTier"), o.tier ?? 1);
     g.uniform1i(this.U(mp, "uSymbol"), o.symbol ?? -1);
-    g.uniform1i(this.U(mp, "uClip"), o.clip === false ? 0 : 1);
+    g.uniform1i(this.U(mp, "uClip"), o.clip === "sub" ? 2 : o.clip === false ? 0 : 1);
     const rigged = !!o.rig;
     g.uniform1i(this.U(mp, "uRigged"), rigged ? 1 : 0);
     if (rigged) g.uniformMatrix4fv(this.U(mp, "uRig[0]"), false, o.rig!);
     if (instances) g.drawElementsInstanced(g.TRIANGLES, m.n, m.long ? g.UNSIGNED_INT : g.UNSIGNED_SHORT, 0, instances);
     else g.drawElements(g.TRIANGLES, m.n, m.long ? g.UNSIGNED_INT : g.UNSIGNED_SHORT, 0);
+  }
+
+  private drawFoliageBatch(count: number, sub: boolean) {
+    if (!count) return;
+    const g = this.g, mp = this.mp;
+    this.mrot.set([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    g.bindVertexArray(this.folVAO);
+    g.uniformMatrix3fv(this.U(mp, "uM"), false, this.mrot);
+    g.uniform3fv(this.U(mp, "uPos"), [0, 0, 0]);
+    g.uniform3fv(this.U(mp, "uScale"), [1, 1, 1]);
+    g.uniform1f(this.U(mp, "uQ"), 1);
+    g.uniform1i(this.U(mp, "uModel"), 1);
+    g.uniform1i(this.U(mp, "uMat"), 1);
+    g.uniform3fv(this.U(mp, "uColor"), [1, 1, 1]);
+    g.uniform3fv(this.U(mp, "uGlow"), [0, 0, 0]);
+    g.uniform1f(this.U(mp, "uAlpha"), 1);
+    g.uniform1f(this.U(mp, "uFlash"), 0);
+    g.uniform1f(this.U(mp, "uDeep"), 0);
+    g.uniform1i(this.U(mp, "uSymbol"), -1);
+    g.uniform1i(this.U(mp, "uClip"), sub ? 2 : 1);
+    g.uniform1i(this.U(mp, "uRigged"), 0);
+    g.drawArrays(g.TRIANGLES, 0, count);
+  }
+
+  private drawSailComposite(
+    x: number, y: number, z: number, sc: number, yaw: number,
+    boom: number, heel: number, drive: number, luff: number, windYaw: number,
+    clip: boolean | "sub", now = 0, baseN: [number, number, number] = [0, 1, 0], alpha = 1, deep = 0,
+  ) {
+    const hull = this.procMesh("sail_hull");
+    const rig = this.procMesh("sail_rig");
+    const pen = this.procMesh("sail_pennant");
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const nx = baseN[0] + rx * heel;
+    const nz = baseN[2] + rz * heel;
+    if (hull) this.drawMesh(hull, { pos: [x, y, z], scale: [sc, sc, sc], yaw, n: [nx, baseN[1], nz], clip, mat: 0, alpha, deep });
+    if (clip === "sub") return;
+    const flutter = luff > 0.04 ? Math.sin(now * 24 + x * 3) * 0.24 * luff : Math.sin(now * 4.5 + z) * 0.03 * (1 - drive * 0.6);
+    const bAng = boom + flutter;
+    const mx = x + fx * 0.14 * sc + nx * 0.01;
+    const mz = z + fz * 0.14 * sc + nz * 0.01;
+    const side = bAng >= 0 ? 1 : -1;
+    const billow = side * (0.34 + 0.88 * drive) * (1 - luff * 0.45);
+    if (rig) this.drawMesh(rig, { pos: [mx, y, mz], scale: [sc * billow, sc, sc], yaw: yaw + bAng, n: [nx, baseN[1], nz], clip, mat: 3, alpha, deep });
+    if (pen) {
+      const nLen = Math.hypot(nx, baseN[1], nz) || 1;
+      const topY = y + (baseN[1] / nLen) * 2.26 * sc;
+      const topX = mx + (nx / nLen) * 2.26 * sc;
+      const topZ = mz + (nz / nLen) * 2.26 * sc;
+      this.drawMesh(pen, { pos: [topX, topY, topZ], scale: [sc, sc, sc], yaw: windYaw + Math.sin(now * 14) * 0.09, clip: false, mat: 3, alpha, deep });
+    }
+  }
+
+  private drawVaneComposite(
+    x: number, y: number, z: number, sc: number, yaw: number,
+    n: [number, number, number], flex: number, clip: boolean | "sub", alpha = 1, deep = 0,
+  ) {
+    const frame = this.procMesh("vane_frame");
+    const screen = this.procMesh("vane_screen");
+    if (frame) this.drawMesh(frame, { pos: [x, y, z], scale: [sc, sc, sc], yaw, n, clip, mat: 0, alpha, deep });
+    if (clip === "sub") return;
+    const sz = Math.sign(flex || 1) * (0.35 + Math.abs(flex) * 0.95);
+    if (screen) this.drawMesh(screen, { pos: [x, y, z], scale: [sc, sc, sc * sz], yaw, n, clip, mat: 3, alpha, deep });
+  }
+
+  private drawEnvironment(_w: World, _now: number, sub: boolean, folCount: number) {
+    // The other variant's shrub and aeroelastic Typha clusters are retained.
+    // Stones, pads, flowers, driftwood and detached leaves use the (1) flora pass.
+    if (!sub) for (const rock of this.nature.rocks) if (rock.kind === "isle") {
+      const shrub = this.procMesh("shrub");
+      if (shrub) this.drawMesh(shrub, {
+        pos: [rock.x-rock.r*.2,rock.r*.34,rock.z-rock.r*.14],
+        scale: [rock.r*.96,rock.r*.96,rock.r*.96],yaw:rock.yaw*.7,
+        n:[rock.shrubSwayX,1,rock.shrubSwayZ],clip:false,mat:1,
+      });
+    }
+    this.drawFoliageBatch(folCount,sub);
   }
 
   private rigFor(kind: string, m: Mesh, t: number, b?: Body | null, air = 0): Float32Array | null {
@@ -805,6 +1054,8 @@ export class PondRenderer {
     const g = this.g;
     const slot = this.fieldSlots[this.framesSubmitted % this.fieldSlots.length];
     this.fieldTex = slot.field; this.windTex = slot.wind;
+    const foliage = this.foliageSlots[this.framesSubmitted % this.foliageSlots.length];
+    this.folVAO = foliage.vao; this.folBuf = foliage.buffer;
     this.uploadField(w);
     this.uploadWind(w);
     const cam = [this.center[0] + (Math.random() - 0.5) * this.shake * 0.5, this.center[1] + (Math.random() - 0.5) * this.shake * 0.5];
@@ -837,13 +1088,26 @@ export class PondRenderer {
     // shadow casters: floating bodies, falling objects and the held toy
     let bn = 0;
     const addShadow = (x: number, z: number, r: number, a: number, l: number) => { if (bn < 40) { bf.set([x, z, r, a], bn * 4); lift[bn] = l; bn++; } };
-    for (const b of w.bodies) addShadow(b.x, b.z, b.r, b.sink ? 1 - b.sink : 1, Math.max(0, b.y + (b.kind === "frog" && b.air ? b.y : 0)));
+    for (const b of w.bodies) {
+      addShadow(b.x, b.z, b.r * (b.kind === "sail" ? 1.15 : 1), b.sink ? 1 - b.sink : 1, Math.max(0, b.y + (b.kind === "frog" && b.air ? b.y : 0)));
+      if (b.kind === "vane") {
+        const tx = -Math.sin(b.yaw + Math.PI * 0.5), tz = -Math.cos(b.yaw + Math.PI * 0.5);
+        addShadow(b.x + tx * 0.86, b.z + tz * 0.86, 0.34, 0.72, 0.15);
+        addShadow(b.x - tx * 0.86, b.z - tz * 0.86, 0.34, 0.72, 0.15);
+      }
+    }
+    for (const l of w.logs) {
+      const cx = Math.cos(l.angle), cz = Math.sin(l.angle);
+      for (const f of [-0.72, 0, 0.72]) addShadow(l.x + cx * l.len * f, l.z + cz * l.len * f, l.r * 1.15, 0.62, 0.06);
+    }
     for (const a of w.air) if (a.delay <= 0) {
       addShadow(a.x, a.z, FLY_R[a.kind as ObjKind] ?? a.r, 0.9, a.y);
-      if (a.chute > 0) addShadow(a.x + a.sw * 0.5, a.z, a.chute * 0.95, 0.55, a.y + 1.3);
+      if (a.chute > 0) addShadow(a.x + Math.sin(a.sw) * 0.55, a.z + Math.sin(a.swz) * 0.55, a.chute * 0.98, 0.58, a.y + 1.35);
     }
-    for (const t of w.terrain) addShadow(t.x, t.z, t.r * (t.kind === "reeds" ? 0.8 : 0.9), t.kind === "reeds" ? 0.28 : 0.6, 0.5);
+    for (const rk of this.nature.rocks) addShadow(rk.x, rk.z, rk.r * 0.94, 0.68, 0.42);
+    for (const t of w.terrain) if (t.kind === "reeds") addShadow(t.x, t.z, t.r * 0.82, 0.25, 0.3);
     if (ui.held) addShadow(ui.held.x, ui.held.z, FLY_R[ui.held.kind] * ui.held.scale, 0.9, ui.held.y);
+    for (const pad of this.nature.pads) addShadow(pad.hx, pad.hz, pad.r * 0.94, 0.42, 0.06);
     this.rings.forEach((r, i) => rf.set([r.x, r.z, r.t, r.s], i * 4));
     const ts = w.terrain.slice(0, 8);
     if (breezy) {
@@ -885,6 +1149,55 @@ export class PondRenderer {
     g.uniform2fv(this.U(this.mp, "uHalf"), this.half);
     g.uniform1f(this.U(this.mp, "uTime"), now);
     g.blendFuncSeparate(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA, g.ONE, g.ONE_MINUS_SRC_ALPHA);
+    // Upload dynamic aeroelastic 3D foliage batch once when Breeze environment is active
+    let folCount = 0;
+    const hasSubToys = w.bodies.some((b) => b.kind === "sail" || b.kind === "vane" || b.kind === "drogue");
+    if (breezy) {
+      folCount = this.nature.packFoliage(this.folData);
+      if (folCount > 0) {
+        g.bindBuffer(g.ARRAY_BUFFER, this.folBuf);
+        g.bufferSubData(g.ARRAY_BUFFER, 0, this.folData, 0, folCount * 10);
+      }
+    }
+    // Pass 2A: Submerged underwater portions (Beer-Lambert cyan-teal attenuation + caustic shimmer)
+    if (breezy || hasSubToys) {
+      g.enable(g.BLEND);
+      g.depthMask(false);
+      if (breezy) this.drawEnvironment(w, now, true, folCount);
+      for (const b of w.bodies) {
+        if (b.dead || b.sink) continue;
+        const s = this.fieldAt(w, b.x, b.z);
+        const wy = s.h * 1.15 + b.y;
+        if (b.kind === "sail") {
+          this.drawSailComposite(b.x, wy, b.z, b.r * 1.25, b.yaw, b.boom, b.heel, b.drive, b.luff, 0, "sub", now);
+        } else if (b.kind === "vane") {
+          this.drawVaneComposite(b.x, wy, b.z, 1.0, b.yaw, [-s.gx, 1, -s.gz], b.drive, "sub");
+        } else if (b.kind === "drogue") {
+          // Billowing trailing conical maritime sea-anchor parachute clearly visible through refracted pond water!
+          const dc = this.procMesh("drogue_chute");
+          if (dc) {
+            const dx = b.chuteX - b.x, dz = b.chuteZ - b.z;
+            const cYaw = Math.atan2(dx, dz);
+            const inflate = 0.62 + b.drive * 0.44 + Math.sin(now * 3.6 + b.id) * 0.04;
+            this.drawMesh(dc, {
+              pos: [b.x + dx * 0.28, wy - 0.34, b.z + dz * 0.28],
+              scale: [0.68 * inflate, 0.56 * inflate, 0.72 + b.drive * 0.16],
+              yaw: cYaw,
+              clip: "sub",
+              mat: 3,
+              alpha: 0.92,
+            });
+          }
+          const df = this.procMesh("drogue_float");
+          if (df) this.drawMesh(df, { pos: [b.x, wy, b.z], scale: [b.r * 0.96, b.r * 0.96, b.r * 0.96], yaw: b.yaw, clip: "sub", mat: 0 });
+        }
+      }
+      g.depthMask(true);
+      g.disable(g.BLEND);
+    }
+    // Pass 2B: Emergent opaque 3D landscape (depth-tested with buoys, balls & toys!)
+    if (breezy) this.drawEnvironment(w, now, false, folCount);
+    // buoys
     // All buoys share the original sphere, material and shading. Stream the
     // exact CPU orientation matrices once instead of ~20 uniforms per buoy.
     if (this.buoyData.length !== w.buoys.length * 15) this.buoyData = new Float32Array(w.buoys.length * 15);
@@ -913,25 +1226,64 @@ export class PondRenderer {
       seen.add(b.id);
       this.drawBody(w, b, now);
     }
-    // in-flight objects
+    // in-flight objects (plus true 3D 10-gore scalloped silk parachute canopies!)
     for (const a of w.air) {
       if (a.delay > 0) continue;
       const k = 1 + 0.0 * a.t;
       this.drawFlying(a.kind, a.x, a.y, a.z, a.yaw, a.vx * 0.05, a.vz * 0.05, k, a.kind === "ball" ? { color: a.color, tier: a.tier, r: a.r } : null, now);
+      if (a.chute > 0) {
+        const cm = this.procMesh(`chute_${(a.id * 7) % 4}`);
+        if (cm) {
+          const open = clamp((a.t - 0.06) / 0.65, 0.12, 1);
+          const bloom = open + Math.sin(open * Math.PI) * 0.14;
+          const breath = 1 + Math.sin(now * 4.2 + a.id) * 0.025;
+          const rad = a.chute * bloom * breath;
+          const sy = a.chute * (0.62 + 0.44 * open) * (1 - (bloom - open) * 0.25);
+          this.drawMesh(cm, {
+            pos: [a.x, a.y + 0.26, a.z],
+            scale: [rad, sy, rad],
+            yaw: a.yaw * 0.35,
+            n: [Math.sin(a.sw) * 0.58, 1, Math.sin(a.swz) * 0.58],
+            clip: false,
+            mat: 3,
+          });
+        }
+      }
     }
     if (ui.held) {
       const hh = ui.held;
       this.drawFlying(hh.kind, hh.x, hh.y, hh.z, hh.yaw, hh.tx, hh.tz, hh.scale, null, now);
     }
+    if (breezy) {
+      if (!this.flora) this.flora = new FloraPass(g, this.compile(vertFlora, fragFlora));
+      this.flora.begin();
+      emitScenery(this.flora, this.nature, w, now,
+        { cx:this.center[0],cz:this.center[1],hx:this.half[0],hz:this.half[1] });
+      this.flora.flush(cam,this.half,now,this.fieldTex,this.floraPalette,1,this.framesSubmitted % this.fieldSlots.length);
+      g.useProgram(this.mp);
+    }
     // ghosts (sinking props): blended, tinted by depth
     g.enable(g.BLEND);
     for (const gh of this.ghosts) {
+      const depth = clamp(-gh.y / 1.4, 0, 1);
+      const a = clamp(1 - gh.t / gh.life, 0, 1) * (1 - depth * 0.45);
+      if (gh.kind === "sail") {
+        this.drawSailComposite(gh.x, gh.y, gh.z, gh.r * 1.15, gh.yaw, 0.3, 0.2, 0.2, 0, gh.yaw, gh.y > 0.05, now, [0, 1, 0], a, depth);
+        continue;
+      }
+      if (gh.kind === "vane") {
+        this.drawVaneComposite(gh.x, gh.y, gh.z, 0.95, gh.yaw, [0, 1, 0], 0.2, gh.y > 0.05, a, depth);
+        continue;
+      }
+      if (gh.kind === "drogue") {
+        const df = this.procMesh("drogue_float");
+        if (df) this.drawMesh(df, { pos: [gh.x, gh.y, gh.z], scale: [gh.r, gh.r, gh.r], yaw: gh.yaw, alpha: a, clip: gh.y > 0.05, deep: depth, mat: 0 });
+        continue;
+      }
       const m = gh.sphere ? this.sphere : this.mesh(gh.kind);
       if (!m) continue;
-      const depth = clamp(-gh.y / 1.4, 0, 1);
-      const a = clamp(1 - gh.t / gh.life, 0, 1);
       const rig = m.rig.length ? this.rigFor(gh.kind, m, now, null, 0) : null;
-      this.drawMesh(m, { pos: [gh.x, gh.y + (m.donor ? -DRAFT[gh.kind] * gh.r : 0), gh.z], scale: [gh.r, gh.r, gh.r], yaw: gh.yaw, color: [1, 1, 1], alpha: a * (1 - depth * 0.5), clip: gh.y > 0.05, deep: depth, rig });
+      this.drawMesh(m, { pos: [gh.x, gh.y + (m.donor ? -DRAFT[gh.kind] * gh.r : 0), gh.z], scale: [gh.r, gh.r, gh.r], yaw: gh.yaw, color: [1, 1, 1], alpha: a, clip: gh.y > 0.05, deep: depth, rig });
     }
     g.disable(g.BLEND);
 
@@ -980,6 +1332,34 @@ export class PondRenderer {
       this.drawMesh(this.sphere, {
         pos: [b.x, p.h + b.y + b.r * 0.1 - s * 1.1 * b.r, b.z], scale: [b.r * p.sx * k, b.r * p.sy * k, b.r * p.sz * k], yaw: b.yaw, n: [p.nx, 1, p.nz],
         color: c, symbol: b.color, tier: b.tier, gloss: 0.85, flash, deep: s * 0.6,
+      });
+      return;
+    }
+    if (b.kind === "sail") {
+      const u = w.wind ? w.wind.at(b.x, b.z) : { x: 0, z: 1 };
+      const windYaw = Math.hypot(u.x, u.z) > 0.15 ? Math.atan2(u.x, u.z) : b.yaw;
+      const fadeSc = b.life < 1.2 ? 0.55 + 0.45 * clamp(b.life / 1.2, 0, 1) : 1;
+      this.drawSailComposite(b.x, p.h + b.y, b.z, b.r * 1.25 * fadeSc * p.sx, b.yaw, b.boom, b.heel, b.drive, b.luff, windYaw, true, now, [p.nx * 0.75, 1, p.nz * 0.75]);
+      this.sprayWake(b, now);
+      return;
+    }
+    if (b.kind === "vane") {
+      const fadeSc = b.life < 1.2 ? 0.55 + 0.45 * clamp(b.life / 1.2, 0, 1) : 1;
+      this.drawVaneComposite(b.x, p.h + b.y, b.z, fadeSc * p.sx, b.yaw, [p.nx * 0.65 + b.hx * b.drive * 0.14, 1, p.nz * 0.65 + b.hz * b.drive * 0.14], b.drive, true);
+      return;
+    }
+    if (b.kind === "drogue") {
+      const df = this.procMesh("drogue_float");
+      if (!df) return;
+      const fadeSc = b.life < 0.8 ? 0.45 + 0.55 * clamp(b.life / 0.8, 0, 1) : 1;
+      const tilt = b.drive * 0.48;
+      const tx = Math.sin(b.yaw) * tilt, tz = Math.cos(b.yaw) * tilt;
+      this.drawMesh(df, {
+        pos: [b.x, p.h + b.y + 0.05 - b.drive * 0.08, b.z],
+        scale: [b.r * 0.96 * fadeSc * p.sx, b.r * 0.96 * fadeSc * p.sy, b.r * 0.96 * fadeSc * p.sz],
+        yaw: b.yaw,
+        n: [p.nx + tx, 1, p.nz + tz],
+        mat: 0,
       });
       return;
     }
@@ -1041,6 +1421,21 @@ export class PondRenderer {
       this.drawMesh(this.sphere, { pos: [x, y + ball.r * 0.1, z], scale: [ball.r, ball.r, ball.r], yaw, n: [lx, 1, lz], color: CRGB[ball.color], symbol: ball.color, tier: ball.tier, gloss: 0.85, clip: false });
       return;
     }
+    if (kind === "sail") {
+      this.drawSailComposite(x, y, z, FLY_R.sail * scale * 1.15, yaw, 0.36, 0.08, 0.65, 0, yaw + 0.8, false, now, [lx, 1, lz]);
+      return;
+    }
+    if (kind === "vane") {
+      this.drawVaneComposite(x, y, z, 0.92 * scale, yaw, [lx, 1, lz], 0.32, false);
+      return;
+    }
+    if (kind === "drogue") {
+      const dc = this.procMesh("drogue_chute");
+      if (dc) this.drawMesh(dc, { pos: [x, y - 0.25 * scale, z], scale: [0.46 * scale, 0.46 * scale, 0.46 * scale], yaw, n: [lx, 1, lz + 0.35], clip: false, mat: 3 });
+      const df = this.procMesh("drogue_float");
+      if (df) this.drawMesh(df, { pos: [x, y + 0.05, z], scale: [FLY_R.drogue * scale, FLY_R.drogue * scale, FLY_R.drogue * scale], yaw, n: [lx, 1, lz], clip: false, mat: 0 });
+      return;
+    }
     const m = this.mesh(kind);
     if (!m) return;
     const r = FLY_R[kind as ObjKind] * scale;
@@ -1090,8 +1485,56 @@ export class PondRenderer {
     const P = (x: number, z: number, y = 0) => this.project(x, z, y);
     const ppu = this.pxPerUnit;
     const vi = ui.lang === "vi";
-    void vi;
-    if (w.wind) this.nature.draw(c, P, ppu, now, this.w, this.h);
+    // Subtle underwater mooring leash anchoring dynamic floating cedar driftwood to its riverbed stone
+    for (const l of w.logs) {
+      const bx = l.x - Math.cos(l.angle) * l.len * 0.72;
+      const bz = l.z - Math.sin(l.angle) * l.len * 0.72;
+      const a = P(l.mx, l.mz);
+      const b = P(bx, bz);
+      c.save();
+      c.strokeStyle = "rgba(26, 74, 72, 0.34)";
+      c.lineWidth = 2;
+      c.setLineDash([4, 5]);
+      c.beginPath(); c.moveTo(a.x, a.y); c.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 + 5, b.x, b.y); c.stroke();
+      c.setLineDash([]);
+      c.fillStyle = "rgba(18, 62, 64, 0.42)";
+      c.beginPath(); c.arc(a.x, a.y, 4.2, 0, 6.283); c.fill();
+      c.restore();
+    }
+    // Braided hemp tether cords linking Drift Anchors to their submerged sea-anchor chutes and hooked balls
+    for (const b of w.bodies) {
+      if (b.dead || b.kind !== "drogue") continue;
+      const s = this.fieldAt(w, b.x, b.z);
+      const fp = P(b.x, b.z, s.h * 1.15 + b.y + 0.04);
+      const cp = P(b.x + (b.chuteX - b.x) * 0.42, b.z + (b.chuteZ - b.z) * 0.42, -0.22);
+      c.save();
+      // submerged tow cord descending to sea-anchor cone
+      c.strokeStyle = `rgba(175, 240, 232, ${0.38 + b.drive * 0.32})`;
+      c.lineWidth = 2;
+      c.setLineDash([3, 3]);
+      c.beginPath(); c.moveTo(fp.x, fp.y); c.lineTo(cp.x, cp.y); c.stroke();
+      c.setLineDash([]);
+      // surface braided mooring lines to tethered balls
+      for (const id of b.links) {
+        const o = w.bodies.find((q) => q.id === id && !q.dead && !q.sink);
+        if (!o) continue;
+        const os = this.fieldAt(w, o.x, o.z);
+        const op = P(o.x, o.z, os.h * 1.15 + o.y + o.r * 0.15);
+        const sag = (1 - b.drive) * 9;
+        const mx = (fp.x + op.x) * 0.5, my = (fp.y + op.y) * 0.5 + sag;
+        c.strokeStyle = "rgba(40, 24, 8, 0.45)";
+        c.lineWidth = 4;
+        c.beginPath(); c.moveTo(fp.x, fp.y); c.quadraticCurveTo(mx, my + 2, op.x, op.y); c.stroke();
+        c.strokeStyle = b.drive > 0.55 ? "#ffda82" : "#f4e1b0";
+        c.lineWidth = 2.2;
+        c.beginPath(); c.moveTo(fp.x, fp.y); c.quadraticCurveTo(mx, my, op.x, op.y); c.stroke();
+        // subtle anchor band around tethered ball
+        c.strokeStyle = b.drive > 0.55 ? "rgba(255,212,110,0.85)" : "rgba(140,248,232,0.7)";
+        c.lineWidth = 2;
+        c.beginPath(); c.arc(op.x, op.y, o.r * ppu * 1.18, 0, 6.283); c.stroke();
+      }
+      c.restore();
+    }
     // hole badges: shape + size tier so the goal is readable at a glance
     for (const h of w.holes) {
       const p = P(h.x, h.z + h.R + 0.05);
@@ -1157,6 +1600,54 @@ export class PondRenderer {
         c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(tip.x, tip.y); c.stroke();
         c.setLineDash([]);
         c.beginPath(); c.arc(tip.x, tip.y, 6, 0, 6.283); c.stroke();
+      } else if (b.kind === "sail") {
+        const f = clamp(b.life / TOOL_RULES.sail.life, 0, 1);
+        const col = b.luff > 0.45 ? "rgba(255,135,120,.88)" : b.drive > 0.65 ? "rgba(255,230,122,.92)" : "rgba(130,248,232,.86)";
+        c.strokeStyle = col; c.lineWidth = 2.6;
+        c.beginPath(); c.arc(p.x, p.y, R * 1.48, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f); c.stroke();
+        const tip = P(b.x + b.hx * 1.25, b.z + b.hz * 1.25);
+        this.arrow(c, p.x, p.y, tip.x, tip.y, col);
+        if (b.luff > 0.55) {
+          c.fillStyle = "#ffd3cb"; c.font = "600 11px 'Fredoka Variable',sans-serif"; c.textAlign = "center";
+          c.fillText(vi ? "ngược gió · chạm lái" : "luffing · tap to tack", p.x, p.y - R * 2.5);
+        }
+        // Diegetic Point-of-Sail polar ring shown cleanly while steering the sailboat
+        if (ui.commandId === b.id && w.wind) {
+          const u = w.wind.at(b.x, b.z);
+          if (Math.hypot(u.x, u.z) > 0.35) {
+            const fromAng = Math.atan2(-u.z, -u.x);
+            const pr = R * 2.65;
+            for (let s = 0; s < 36; s++) {
+              const a0 = fromAng + (s / 36) * Math.PI * 2;
+              const a1 = fromAng + ((s + 1) / 36) * Math.PI * 2;
+              const mid = Math.atan2(Math.sin((a0 + a1) * 0.5 - fromAng), Math.cos((a0 + a1) * 0.5 - fromAng));
+              const eff = sailPolar(mid);
+              c.strokeStyle = eff < 0.08 ? "rgba(255,105,110,0.58)" : eff > 1.02 ? "rgba(255,226,115,0.88)" : "rgba(125,255,224,0.68)";
+              c.lineWidth = eff > 1.02 ? 5.2 : 3.2;
+              c.beginPath();
+              c.arc(p.x, p.y, pr, a0 + 0.015, a1 - 0.015);
+              c.stroke();
+            }
+          }
+        }
+      } else if (b.kind === "vane") {
+        const f = clamp(b.life / TOOL_RULES.vane.life, 0, 1);
+        c.strokeStyle = "rgba(125,255,224,0.62)"; c.lineWidth = 2.2;
+        c.beginPath(); c.arc(p.x, p.y, R * 1.15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f); c.stroke();
+        if (ui.commandId === b.id) this.drawVanePreview(c, P, w, b.x, b.z, ui.commandPoint ? Math.atan2(ui.commandPoint.z - b.z, ui.commandPoint.x - b.x) : Math.atan2(b.hz, b.hx));
+      } else if (b.kind === "drogue") {
+        const f = clamp(b.life / TOOL_RULES.drogue.life, 0, 1);
+        c.strokeStyle = b.links.length ? "rgba(255,204,102,0.92)" : "rgba(140,248,232,0.72)";
+        c.lineWidth = 2.6;
+        c.beginPath(); c.arc(p.x, p.y, R * 1.55, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f); c.stroke();
+        if (!b.links.length) {
+          c.strokeStyle = "rgba(155,250,235,0.34)"; c.lineWidth = 1.4; c.setLineDash([4, 5]);
+          c.beginPath(); c.arc(p.x, p.y, TOOL_RULES.drogue.grabRadius * ppu, 0, 6.283); c.stroke();
+          c.setLineDash([]);
+        } else if (b.drive > 0.35 || b.age < 3.0) {
+          c.fillStyle = "#ffe8ad"; c.font = "600 11px 'Fredoka Variable',sans-serif"; c.textAlign = "center";
+          c.fillText(vi ? "chạm thả neo" : "tap to release", p.x, p.y - R * 2.15);
+        }
       }
       if (ui.commandId === b.id) {
         const pulse = 1 + 0.12 * Math.sin(now * 7);
@@ -1177,9 +1668,28 @@ export class PondRenderer {
       const ok = hd.valid;
       const col = ok ? "255,255,255" : "255,100,110";
       c.save();
-      c.strokeStyle = `rgba(${col},.55)`; c.lineWidth = 1.5; c.setLineDash([3, 6]);
-      c.beginPath(); c.moveTo(hp.x, hp.y + 6); c.lineTo(lp.x, lp.y); c.stroke();
-      c.setLineDash([]);
+      // Exact wind-bent ballistic trajectory beads (so light toys visually curve downwind before release!)
+      const arc = predictArc(hd.kind, hd.x, hd.y, hd.z, hd.vx ?? 0, hd.vz ?? 0, w.windFn);
+      if (arc.length > 2) {
+        c.strokeStyle = `rgba(${col},.48)`; c.lineWidth = 1.7; c.setLineDash([3, 6]);
+        c.beginPath();
+        arc.forEach((pt, idx) => {
+          const sp = P(pt.x, pt.z, pt.y);
+          if (idx === 0) c.moveTo(sp.x, sp.y + 4);
+          else c.lineTo(sp.x, sp.y);
+        });
+        c.stroke();
+        c.setLineDash([]);
+        c.fillStyle = `rgba(${col},.62)`;
+        for (let i = 1; i < arc.length - 1; i += 2) {
+          const sp = P(arc[i].x, arc[i].z, arc[i].y);
+          c.beginPath(); c.arc(sp.x, sp.y, 2.2, 0, 6.283); c.fill();
+        }
+      } else {
+        c.strokeStyle = `rgba(${col},.55)`; c.lineWidth = 1.5; c.setLineDash([3, 6]);
+        c.beginPath(); c.moveTo(hp.x, hp.y + 6); c.lineTo(lp.x, lp.y); c.stroke();
+        c.setLineDash([]);
+      }
       const pulse = 1 + 0.08 * Math.sin(now * 8);
       const rad = this.reticleRadius(hd.kind) * ppu;
       c.strokeStyle = `rgba(${col},.9)`; c.lineWidth = 2.2;
@@ -1203,10 +1713,27 @@ export class PondRenderer {
           const a = P(t.x, t.z), b = P(t.x + (dx / dl) * 1.4, t.z + (dz / dl) * 1.4);
           this.arrow(c, a.x, a.y, b.x, b.y, "rgba(255,230,120,.95)");
         }
+      } else if (hd.kind === "vane" && ok) {
+        const u = w.wind ? w.wind.at(L.x, L.z) : { x: 1, z: 0 };
+        const nAng = Math.hypot(u.x, u.z) > 0.15 ? Math.atan2(u.z, u.x) : 0;
+        this.drawVanePreview(c, P, w, L.x, L.z, nAng);
+      } else if (hd.kind === "drogue" && ok) {
+        const cands = w.aliveBalls()
+          .filter((o) => Math.hypot(o.x - L.x, o.z - L.z) <= TOOL_RULES.drogue.grabRadius + o.r)
+          .sort((a, b) => Math.hypot(a.x - L.x, a.z - L.z) - Math.hypot(b.x - L.x, b.z - L.z))
+          .slice(0, TOOL_RULES.drogue.maxLinks);
+        for (const t of cands) {
+          const tp = P(t.x, t.z, t.r * 0.4);
+          c.strokeStyle = "rgba(125,255,224,0.92)"; c.lineWidth = 2.6;
+          c.beginPath(); c.arc(tp.x, tp.y, t.r * ppu * 1.32, 0, 6.283); c.stroke();
+          c.setLineDash([4, 4]);
+          c.beginPath(); c.moveTo(lp.x, lp.y); c.lineTo(tp.x, tp.y); c.stroke();
+          c.setLineDash([]);
+        }
       }
       c.restore();
     }
-    if (w.wind) this.nature.drawChutes(c, P, ppu, now);
+    if (w.wind || w.terrain.length > 0) this.nature.drawAirOverlay(c, P, ppu, now);
     // flashes
     for (const f of this.flashes) {
       const k = f.t / f.life, p = P(f.x, f.z);
@@ -1254,8 +1781,50 @@ export class PondRenderer {
       case "sponge": return TOOL_RULES.sponge.radius;
       case "fish": return 1.1;
       case "frog": return TOOL_RULES.frog.reach;
+      case "vane": return TOOL_RULES.vane.halfWidth;
+      case "sail": return 1.15;
+      case "drogue": return TOOL_RULES.drogue.grabRadius;
       default: return 0.9;
     }
+  }
+  private drawVanePreview(
+    c: CanvasRenderingContext2D,
+    P: (x: number, z: number, y?: number) => { x: number; y: number },
+    w: World,
+    x: number,
+    z: number,
+    normalAng: number,
+  ) {
+    const nx = Math.cos(normalAng), nz = Math.sin(normalAng);
+    const tx = -nz, tz = nx;
+    const hw = TOOL_RULES.vane.halfWidth;
+    const pL = P(x - tx * hw, z - tz * hw);
+    const pR = P(x + tx * hw, z + tz * hw);
+    c.save();
+    if (w.wind) {
+      const u = w.wind.at(x, z);
+      const sp = Math.hypot(u.x, u.z);
+      if (sp > 0.35) {
+        const ex = u.x / sp, ez = u.z / sp;
+        const len = 3.8 * (0.4 + 0.6 * Math.abs(ex * nx + ez * nz));
+        const bL = P(x - tx * hw + ex * len, z - tz * hw + ez * len);
+        const bR = P(x + tx * hw + ex * len, z + tz * hw + ez * len);
+        const grad = c.createLinearGradient(P(x, z).x, P(x, z).y, (bL.x + bR.x) * 0.5, (bL.y + bR.y) * 0.5);
+        grad.addColorStop(0, "rgba(125,255,224,0.28)");
+        grad.addColorStop(1, "rgba(125,255,224,0)");
+        c.fillStyle = grad;
+        c.beginPath(); c.moveTo(pL.x, pL.y); c.lineTo(pR.x, pR.y); c.lineTo(bR.x, bR.y); c.lineTo(bL.x, bL.y); c.closePath(); c.fill();
+        const facing = Math.abs(ex * nx + ez * nz);
+        if (facing > 0.22 && facing < 0.92) {
+          const ts = ex * tx + ez * tz >= 0 ? 1 : -1;
+          const s0 = P(x, z), s1 = P(x + tx * ts * 2.4, z + tz * ts * 2.4);
+          this.arrow(c, s0.x, s0.y, s1.x, s1.y, "rgba(255,226,122,0.85)");
+        }
+      }
+    }
+    c.strokeStyle = "rgba(155,255,235,0.92)"; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(pL.x, pL.y); c.lineTo(pR.x, pR.y); c.stroke();
+    c.restore();
   }
   private rr(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
     c.beginPath();

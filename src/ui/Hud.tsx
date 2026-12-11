@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { game, type Snap } from "../game";
+import { game, LAB_WIND_LABELS, type Snap } from "../game";
 import { ALL_LEVELS } from "../engine/levels";
 import { OBJECTS, OBJ_ORDER, SAIL, TOOL_RULES, type ObjKind } from "../engine/defs";
 import { PHYS } from "../engine/world";
@@ -135,6 +135,11 @@ export function Hud({ s }: { s: Snap }) {
             </button>
           )}
         </div>
+        {s.movement && (
+          <div key={s.movement.idx} className="movement-pill" aria-live="polite">
+            {s.movement.label}
+          </div>
+        )}
       </header>
       <Dock s={s} />
     </div>
@@ -190,7 +195,18 @@ function Dock({ s }: { s: Snap }) {
     <footer className={`dock ${hasToys ? "has-toys" : "no-toys"}`} data-play-dock>
       <div className="dock-panel glass" data-tray={hasToys ? "" : undefined}>
         <div className="dock-meta">
-          <WindChip s={s} />
+          {s.lab && (
+            <button
+              className="lab-wind-btn"
+              data-hud-control
+              onClick={() => game.cycleLabWind()}
+              aria-label={t("Switch lab wind preset", "Đổi chế độ gió")}
+            >
+              <span aria-hidden="true">≋</span>
+              <b>{game.lt(LAB_WIND_LABELS[s.labWind] ?? LAB_WIND_LABELS[0])}</b>
+            </button>
+          )}
+          {!s.lab && <WindChip s={s} />}
           {hasToys && <div key={flash} className={`purse ${flash ? "flash" : ""}`} aria-label={`${s.coins} ${t("coins", "xu")}`}><span className="coin" aria-hidden="true">◉</span><b>{s.coins}</b></div>}
           <div className={`hintbar ${hot ? "hot" : ""} ${warning ? "danger" : ""}`} title={hint}>
             <span className="hint-copy">{hint}</span>
@@ -284,8 +300,20 @@ export function ResultCard({ s }: { s: Snap }) {
           <div className="unlock" style={{ textAlign: "left" }}>
             <img src={toy(r.unlocked)} alt="" />
             <div>
-              <div className="eyebrow" style={{ color: "#ffe27a" }}>{t("New toy unlocked", "Mở khoá đồ chơi mới")}</div>
+              <div className="eyebrow" style={{ color: OBJECTS[r.unlocked].chapter === 2 ? "#7dffe0" : "#ffe27a" }}>
+                {OBJECTS[r.unlocked].chapter === 2 ? t("Breeze toy unlocked", "Mở khoá đồ chơi gió mới") : t("New toy unlocked", "Mở khoá đồ chơi mới")}
+              </div>
               <b style={{ fontSize: 18 }}>{game.lt(OBJECTS[r.unlocked].name)}</b>
+              <div style={{ fontSize: 12, opacity: 0.85 }}>{game.lt(OBJECTS[r.unlocked].tip)}</div>
+            </div>
+          </div>
+        )}
+        {r.pass && lv.id === "2-4" && r.prevStars === 0 && (
+          <div className="unlock breeze-unlock" style={{ textAlign: "left" }}>
+            <span style={{ fontSize: 28, lineHeight: 1, padding: "0 8px" }}>🎒</span>
+            <div>
+              <div className="eyebrow" style={{ color: "#7dffe0" }}>{t("Toybox expanded", "Mở rộng hộp đồ chơi")}</div>
+              <b style={{ fontSize: 16 }}>{t("6th loadout slot unlocked!", "Mở khoá ô mang đồ chơi thứ 6!")}</b>
             </div>
           </div>
         )}
@@ -319,6 +347,10 @@ export function GuideCard({ s }: { s: Snap }) {
     [t("Wind catch", "Hứng gió"), SAIL[k] < 0.2 ? t("steady", "vững") : SAIL[k] < 0.8 ? t("light", "ít") : t("sail", "như buồm")],
   ];
   if (rules.radius) facts.push([t("Radius", "Bán kính"), `${rules.radius}`]);
+  if (rules.halfWidth) facts.push([t("Span", "Bề rộng"), `${(rules.halfWidth * 2).toFixed(1)}`]);
+  if (rules.shelter) facts.push([t("Shelter", "Che gió"), `${Math.round(rules.shelter * 100)}%`]);
+  if (rules.maxSpeed) facts.push([t("Peak reach", "Tốc độ tối đa"), `${rules.maxSpeed.toFixed(1)}`]);
+  if (rules.windCut) facts.push([t("Drift cut", "Giảm trôi"), `-${Math.round(rules.windCut * 100)}%`]);
   if (rules.fuse) facts.push([t("Fuse", "Ngòi"), `${rules.fuse}s`]);
   if (rules.life) facts.push([t("Lifetime", "Thời gian sống"), `${rules.life}s`]);
   return (
@@ -336,6 +368,7 @@ export function GuideCard({ s }: { s: Snap }) {
         <div className="guide-hero">
           <img src={toy(k)} alt="" />
           <div>
+            {def.chapter === 2 && <span className="breeze-tag">BREEZE</span>}
             <h2 style={{ margin: 0 }}>{game.lt(def.name)}</h2>
             <div className="eyebrow">{game.lt(def.tip)}</div>
           </div>

@@ -3,7 +3,7 @@ import { game, type Snap } from "../game";
 import { bootLogoUrl } from "../boot";
 import { ALL_LEVELS, CHAPTERS, chapterOf } from "../engine/levels";
 import { OBJECTS, type ObjKind } from "../engine/defs";
-import { levelUnlocked, loadoutSlots, unlockedObjects, totalStars, nextLevelIdx } from "../engine/save";
+import { levelUnlocked, loadoutSlots, unlockedForLevel, totalStars, nextLevelIdx } from "../engine/save";
 import { toy } from "./Hud";
 
 const t = (en: string, vi: string) => game.tr(en, vi);
@@ -114,9 +114,18 @@ export function MapScreen({ s }: { s: Snap }) {
           return (
             <div key={c.id} className="chapter-block">
               <div className={`chapter-head ${open ? "" : "off"}`}>
-                <span className="eyebrow">{t("Chapter", "Chương")} {String(c.id).padStart(2, "0")}</span>
-                <b>{game.lt(c.name)}</b>
-                <small>{c.levels.length ? (open ? game.lt(c.tagline) : t("Clear Stillwater to open", "Hoàn thành Mặt nước tĩnh để mở")) : t("Coming later", "Sẽ có sau")}</small>
+                <div className="chapter-head-row">
+                  <div>
+                    <span className="eyebrow">{t("Chapter", "Chương")} {String(c.id).padStart(2, "0")}</span>
+                    <b style={{ display: "block" }}>{game.lt(c.name)}</b>
+                    <small>{c.levels.length ? (open ? game.lt(c.tagline) : t("Clear Stillwater to open", "Hoàn thành Mặt nước tĩnh để mở")) : t("Coming later", "Sẽ có sau")}</small>
+                  </div>
+                  {c.id === 2 && !open && (
+                    <button className="breeze-open-btn glass" onClick={() => game.openBreeze()}>
+                      {t("Explore Breeze", "Mở Chương 02")} ›
+                    </button>
+                  )}
+                </div>
               </div>
               {c.levels.length > 0 && (
                 <div className="levels-grid">
@@ -128,7 +137,7 @@ export function MapScreen({ s }: { s: Snap }) {
                       <button key={l.id} disabled={!un} className={`lvcard glass ${un ? "" : "locked"} ${i === next ? "current" : ""} ${c.mood ?? ""}`} onClick={() => game.openLevel(i)}>
                         <span className="no">{String(i + 1).padStart(2, "0")}</span>
                         <span className="nm">{game.lt(l.name)}</span>
-                        <small>{l.gifts ? t("parachutes", "nhảy dù") : `${l.balls.length} ${t("balls", "bóng")}`} · {l.time}s{l.unlocks ? ` · ${game.lt(OBJECTS[l.unlocks].name)}` : ""}</small>
+                        <small>{l.gifts && l.objects.length === 0 ? t("parachutes", "nhảy dù") : `${l.balls.length} ${t("balls", "bóng")}`} · {l.time}s{l.unlocks ? ` · ${game.lt(OBJECTS[l.unlocks].name)}` : ""}</small>
                         {un ? <Stars n={rec?.stars ?? 0} /> : <span className="lock"><svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="#fff" strokeWidth="2"><rect x="2" y="8" width="12" height="9" rx="2.5" fill="rgba(255,255,255,.25)"/><path d="M4.5 8V5.5a3.5 3.5 0 017 0V8"/></svg></span>}
                         {i === next && <span className="new">{t("NEXT", "TIẾP")}</span>}
                       </button>
@@ -146,7 +155,7 @@ export function MapScreen({ s }: { s: Snap }) {
 
 export function Brief({ s }: { s: Snap }) {
   const l = ALL_LEVELS[s.levelIndex];
-  const avail = l.objects.filter((k) => unlockedObjects(s.save).includes(k));
+  const avail = l.objects.filter((k) => unlockedForLevel(s.save, s.levelIndex).includes(k));
   const slots = loadoutSlots(s.save);
   // Wind assistance is a level goal, not a toy that can be equipped.
   // Narrow the condition before reading kind; never cast an assist to ObjKind.
@@ -169,6 +178,8 @@ export function Brief({ s }: { s: Snap }) {
               <span className="chip">● {l.balls.length} {t("balls", "bóng")}</span>
               <span className="chip">◉ {l.budget} {t("coins", "xu")}</span>
               <span className="chip">◎ {l.holes.length} {t("rings", "vòng")}</span>
+              {l.wind && <span className="chip breeze-chip">≋ {l.wind.forecast ? t("Forecast", "Có dự báo") : t("Live wind", "Gió động")}</span>}
+              {l.terrain?.some((tr) => tr.kind === "driftwood") && <span className="chip breeze-chip">{t("Driftwood", "Gỗ trôi")}</span>}
             </div>
           </div>
           <p style={{ margin: 0, opacity: .9, fontSize: 14, lineHeight: 1.35 }}>{game.lt(l.hints[0])}</p>
@@ -188,8 +199,9 @@ export function Brief({ s }: { s: Snap }) {
               </div>
               <div className="tool-pick">
                 {avail.map((k) => (
-                  <button key={k} className={s.selected.includes(k) ? "sel" : ""} onClick={() => game.toggleSelect(k)}>
+                  <button key={k} className={`${s.selected.includes(k) ? "sel" : ""} ${OBJECTS[k].chapter === 2 ? "breeze-tool" : ""}`} onClick={() => game.toggleSelect(k)}>
                     {req.includes(k) && <span className="req">★</span>}
+                    {OBJECTS[k].chapter === 2 && <span className="req" style={{ left: "auto", right: 6, color: "#7dffe0", fontSize: 10 }}>≋</span>}
                     <img src={toy(k)} alt="" />
                     <b style={{ fontSize: 13 }}>{game.lt(OBJECTS[k].name)}</b>
                     <small>{OBJECTS[k].cost} ◉ · {game.lt(OBJECTS[k].tip)}</small>
@@ -226,7 +238,7 @@ export function Settings({ s }: { s: Snap }) {
         <div className="set-row">{t("Haptics", "Rung")}<button className={`switch ${st.haptics ? "on" : ""}`} onClick={() => game.setSetting("haptics", !st.haptics)} aria-label="haptics" /></div>
         <div className="set-row" style={{ flexDirection: "column", alignItems: "flex-start", gap: 6 }}>
           <b>{t("About this build", "Về phiên bản này")}</b>
-          <span style={{ fontSize: 13, opacity: .8, lineHeight: 1.4 }}>Revision 4 · {t("one heightfield, now stirred by a shared wind field: wave growth, capillary ripples, wind shadow, parachutes", "một mặt nước, nay được khuấy bởi trường gió chung: sóng lớn dần, gợn mao dẫn, vùng khuất gió, dù")} · WebGL2 · Offline · {s.fps} fps</span>
+          <span style={{ fontSize: 13, opacity: .8, lineHeight: 1.4 }}>Revision 5 · {t("one heightfield driven by a shared aerodynamic wind field: cat's-paw chop, Venturi throats, 3D botanical water garden, drifting cedar logs, 3D silk parachutes, and wind-powered toys (Windbreak, Sailboat, Drift Anchor)", "một mặt nước duy nhất vận hành cùng trường gió khí động lực: gợn cat's-paw, khe Venturi, vườn nước thực vật 3D, gỗ tuyết tùng trôi, dù lụa 3D 10 múi và bộ đồ chơi gió mới (Phao chắn gió, Thuyền buồm, Neo nước)")} · WebGL2 · Offline · {s.fps} fps</span>
         </div>
         <button className="btn-danger" onClick={() => { if (confirm(t("Reset all progress?", "Xóa toàn bộ tiến trình?"))) game.resetProgress(); }}>{t("Reset progress", "Xóa tiến trình")}</button>
       </div>

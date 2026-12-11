@@ -394,292 +394,446 @@ const lv: LevelDef[] = [
 // Every level introduces one idea and then turns it over; see docs/chapter-02-breeze.md for the design notes.
 // ======================================================================================================
 const PI = Math.PI;
-const all7: ObjKind[] = ["pebble", "duck", "sponge", "bomb", "fish", "frog", "bowling"];
+const all10: ObjKind[] = ["pebble", "vane", "sail", "drogue", "duck", "sponge", "bomb", "fish", "frog", "bowling"];
 
+// Chapter 02 — BREEZE: The Art of Harnessing Wind (Levels 12–20).
+// Every level follows a PvZ progression from Discovery → Inversion → Counterplay → Spectacle →
+// Recontextualization → Dynamic Topology → Original 4-Movement Systemic Set Piece.
 const lv2: LevelDef[] = [
   {
-    // 12 — First Breath: the wind is born from your first ripple and carries the balls home.
+    // 12 — First Breath: Mechanic Introduction. Watch the western reeds bend before the first cat's-paw crosses the lake.
     id: "2-1",
     name: L("First Breath", "Hơi thở đầu tiên"),
-    zone: [circ(0, 0, 4.2)],
-    balls: [B(-2.7, -0.9, 0), B(-2.3, 1.2, 0), B(-1.0, 0.2, 0)],
-    holes: [H(3.0, 0.1, 0, 2)],
+    zone: [circ(0, 0, 4.25)],
+    balls: [B(-2.5, -0.58, 0), B(-2.4, 0.68, 0), B(-1.05, 0.08, 0)],
+    holes: [H(2.95, 0.12, 0, 2)],
     time: 70,
     budget: 0,
     objects: [],
+    unlocks: "vane",
     minScore: 30,
     wind: {
-      dir: 0.1,
-      keys: [[0, 0], [2.4, 0], [7, 1.6], [18, 2.7], [44, 2.2], [70, 3.0]],
-      gusts: [{ at: 13, amp: 1.7, width: 2.4, speed: 2.6 }, { at: 31, amp: 2.1, width: 2.6, speed: 2.8 }],
-      turb: 0.3,
+      dir: 0.03,
+      keys: [[0, 0], [1.4, 0.4], [5.5, 2.8], [16, 4.0], [42, 3.5], [70, 4.2]],
+      gusts: [
+        { at: 9, amp: 2.7, width: 2.7, speed: 2.8 },
+        { at: 26, amp: 3.0, width: 2.8, speed: 3.0 },
+      ],
+      turb: 0.24,
     },
-    terrain: [{ kind: "reeds", x: -5.4, z: -2.2, r: 1.1 }, { kind: "reeds", x: -5.6, z: 0.4, r: 1.2 }, { kind: "reeds", x: -5.3, z: 2.9, r: 1.0 }],
+    terrain: [
+      { kind: "reeds", x: -5.3, z: -2.1, r: 0.95, seed: 2 },
+      { kind: "reeds", x: -5.5, z: 0.3, r: 1.05, seed: 5 },
+      { kind: "reeds", x: -5.2, z: 2.7, r: 0.9, seed: 9 },
+      { kind: "rock", x: 5.5, z: -3.2, r: 0.72, seed: 4 },
+    ],
     stars: [
       [{ k: "score", v: 30 }],
       [{ k: "score", v: 40 }],
       [{ k: "score", v: 40 }, { k: "assist", kind: "wind", v: 2 }, { k: "clear" }],
     ],
     hints: [
-      L("Make one ripple, then watch the water. Something is waking up.", "Tạo một gợn sóng rồi quan sát mặt nước. Có thứ gì đó đang thức dậy."),
-      L("The breeze carries the balls. Your ripples still steer them.", "Gió đưa bóng đi. Sóng của bạn vẫn là người cầm lái."),
+      L("Tap once, then lift your hand. Watch the western reeds bend as the breeze wakes.", "Chạm một nhịp rồi thả tay. Quan sát bụi lau phía tây nghiêng mình khi gió thức dậy."),
+      L("Steer two Coral balls together so the breeze carries a merged orb home.", "Gom hai bóng San hô lại để chính cơn gió đưa quả bóng đã ghép về vòng."),
     ],
   },
   {
-    // 13 — Against the Wind: the gift becomes a cost. Heavier balls resist; lulls are your friend.
+    // 13 — Eye of the Gust: Inversion & Windbreak Debut. Gust fronts threaten wrong-color captures & swaps; carve a leeward cove!
     id: "2-2",
-    name: L("Against the Wind", "Ngược gió"),
-    zone: [box(0, 0, 3.8, 4.7, 1.7)],
-    balls: [B(-2.2, -2.0, 0), B(-0.5, -2.0, 0), B(-2.3, 2.0, 1), B(-0.5, 2.0, 1)],
-    holes: [H(2.7, -2.7, 0, 2), H(2.7, 2.7, 1, 2)],
-    time: 80,
-    budget: 5,
-    objects: ["pebble", "duck", "sponge"],
+    name: L("Eye of the Gust", "Mắt cơn gió"),
+    zone: [box(0, 0, 4.05, 4.8, 1.75)],
+    balls: [
+      B(-2.25, -2.1, 0), B(-0.95, -1.65, 0),
+      B(-2.35, 1.85, 1), B(-0.9, 2.2, 1),
+    ],
+    holes: [
+      H(2.75, 2.25, 0, 2), // Coral goal sits across-diagonal from Coral start!
+      H(2.75, -2.2, 1, 2), // Sun goal sits straight downwind of Coral: bare gusts push Coral into DANGER!
+    ],
+    time: 85,
+    budget: 7,
+    objects: ["vane", "pebble", "duck", "sponge"],
     minScore: 40,
     wind: {
-      dir: PI,
-      keys: [[0, 1.3], [3, 3.7], [7, 4.5], [10, 1.0], [13, 2.3], [16, 1.3]],
-      loop: 16,
-      turb: 0.3,
+      dir: 0,
+      keys: [[0, 0.9], [4, 1.4], [12, 1.0]],
+      loop: 18,
+      gusts: [
+        { at: 5, amp: 4.9, width: 2.3, speed: 2.6 },
+        { at: 21, amp: 5.2, width: 2.4, speed: 2.7 },
+        { at: 37, amp: 5.4, width: 2.5, speed: 2.8 },
+        { at: 54, amp: 5.6, width: 2.5, speed: 2.8 },
+      ],
+      turb: 0.25,
       forecast: true,
     },
+    terrain: [
+      { kind: "reeds", x: -5.4, z: -2.0, r: 0.9, seed: 3 },
+      { kind: "reeds", x: -5.4, z: 2.0, r: 0.95, seed: 7 },
+      { kind: "rock", x: -0.05, z: 0.05, r: 0.78, seed: 12 },
+    ],
     stars: [
       [{ k: "score", v: 40 }],
-      [{ k: "score", v: 60 }],
-      [{ k: "score", v: 60 }, { k: "object", kind: "duck", v: 1 }, { k: "noloss" }, { k: "clear" }],
+      [{ k: "score", v: 60 }, { k: "lee", v: 1 }],
+      [{ k: "score", v: 60 }, { k: "assist", kind: "vane", v: 2 }, { k: "noloss" }, { k: "clear" }],
     ],
     hints: [
-      L("The wind now pushes away from the rings. Read the ribbon: push in the lulls.", "Gió giờ đẩy bóng ra xa vòng. Đọc dải dự báo: đẩy bóng lúc gió lặng."),
-      L("A merged ball catches less wind. A duck makes a calm pocket behind it.", "Bóng đã ghép hứng gió ít hơn. Vịt tạo vùng lặng phía sau nó."),
+      L("Eastbound gusts push straight toward the wrong rings! Drop a Windbreak to carve a glassy shelter.", "Gió giật thổi thẳng về vòng sai màu! Thả Phao chắn gió để tạo vùng khuất phẳng lặng."),
+      L("Tap a floating Windbreak to angle its screen and deflect the gust; reorganize during the calm.", "Chạm Phao chắn gió để xoay chéo bẻ hướng luồng khí; tranh thủ xếp lại bóng lúc gió lặng."),
     ],
   },
   {
-    // 14 — Gone with the Wind: the same gust bends every toy differently.
+    // 14 — Curved Throw: Air–Water Ballistic Coupling & Natural Shelter Around a Boulder + Reeds.
     id: "2-3",
-    name: L("Gone with the Wind", "Cuốn theo chiều gió"),
-    zone: [box(0, 0, 4.2, 4.6, 1.8)],
-    balls: [B(-2.6, -2.8, 0, 2), B(-1.0, -3.4, 1), B(-2.8, -0.8, 1), B(0.6, -2.0, 0)],
-    holes: [H(3.0, 2.8, 0, 2), H(1.0, 3.6, 1, 2)],
+    name: L("Curved Throw", "Đường cong của gió"),
+    zone: [box(0, 0, 4.25, 4.65, 1.8)],
+    balls: [
+      B(-2.75, -2.55, 0), B(-1.1, -3.1, 0),
+      B(-2.8, 0.2, 1), B(-1.55, 1.6, 1),
+    ],
+    holes: [
+      H(2.75, -1.55, 0, 2),
+      H(2.45, 2.75, 1, 2),
+    ],
     time: 85,
     budget: 9,
-    objects: ["pebble", "duck", "bomb", "fish", "frog"],
+    objects: ["pebble", "vane", "duck", "bomb", "frog"],
+    unlocks: "sail",
     minScore: 40,
     wind: {
-      dir: 1.3,
-      keys: [[0, 3.4], [14, 4.8], [26, 3.0], [40, 5.4], [60, 3.6]],
-      auto: { every: [5, 8], amp: [1.2, 2.4], width: 2.2, speed: 3.2, from: 3 },
-      turb: 0.35,
+      dir: 0.52,
+      keys: [[0, 3.6], [16, 4.9], [30, 3.3], [46, 5.4], [65, 3.9]],
+      auto: { every: [6, 9], amp: [1.3, 2.4], width: 2.3, speed: 3.1, from: 5 },
+      turb: 0.34,
     },
+    terrain: [
+      { kind: "rock", x: 0.55, z: -1.85, r: 0.84, seed: 6 },
+      { kind: "reeds", x: -0.1, z: 2.15, r: 0.85, seed: 14 },
+    ],
     stars: [
       [{ k: "score", v: 40 }],
-      [{ k: "score", v: 60 }],
-      [{ k: "score", v: 80 }, { k: "assists", v: 2 }, { k: "clear" }],
+      [{ k: "score", v: 60 }, { k: "lee", v: 2 }],
+      [{ k: "score", v: 60 }, { k: "assists", v: 2 }, { k: "noloss" }, { k: "clear" }],
     ],
     hints: [
-      L("Hold a toy over the water: the dotted ring already knows the wind. Light toys drift, heavy ones fly true.", "Giữ đồ chơi trên mặt nước: vòng chấm đã tính cả gió. Đồ nhẹ bị thổi lệch, đồ nặng bay thẳng."),
-      L("Pebbles shrug off the breeze; bombs and ducks don't. Aim upwind.", "Đá cuội ít bị gió; bom và vịt thì lệch nhiều. Hãy ngắm về phía đầu gió."),
+      L("Watch the curved dotted throw arc: bombs curve far downwind while pebbles drop almost straight.", "Nhìn đường cong chấm bi khi giữ đồ: bom bị gió uốn lệch xa còn đá cuội rơi gần như thẳng đứng."),
+      L("Use the glassy wind shadow behind the boulder to line up a clean merge before sliding in.", "Mượn vùng khuất gió phẳng lặng sau tảng đá để ghép bóng gọn gàng trước khi đưa vào vòng."),
     ],
   },
   {
-    // 15 — Catch the Breeze: a parachute mini-game. The sky delivers the toys; you steer them with puffs.
+    // 15 — Sky Regatta: Upgraded 3D Scalloped Silk Parachute Mini-Game (previews Windbreak & Sailboat from the sky!).
     id: "2-4",
-    name: L("Catch the Breeze", "Đón làn gió"),
-    zone: [box(0, 0, 3.9, 4.8, 1.8)],
-    balls: [B(-2.4, -1.2, 0), B(2.2, -1.8, 1), B(-1.0, 1.6, 0), B(1.8, 1.9, 1), B(0.2, -3.0, 2)],
-    holes: [H(-2.6, 3.2, 0, 2), H(2.6, 3.4, 1, 2), H(0.2, 0.4, 2, 1)],
-    time: 80,
+    name: L("Sky Regatta", "Vũ hội cánh dù"),
+    zone: [box(0, 0, 4.1, 4.85, 1.85)],
+    balls: [
+      B(-2.4, -1.65, 0), B(-1.1, 1.4, 0),
+      B(2.25, -1.9, 1), B(1.7, 1.55, 1),
+      B(0.15, -3.15, 2),
+    ],
+    holes: [
+      H(-2.55, 3.15, 0, 2),
+      H(2.55, 3.2, 1, 2),
+      H(0.15, 0.35, 2, 1),
+    ],
+    time: 85,
     budget: 0,
     objects: [],
     minScore: 40,
     wind: {
-      dir: 0.1,
-      dirKeys: [[0, -0.5], [20, 0.7], [40, -0.3], [60, 0.5]],
-      keys: [[0, 2.6], [25, 3.5], [50, 2.8]],
-      auto: { every: [4, 7], amp: [1, 2], width: 2.2, speed: 3, from: 4 },
-      turb: 0.3,
+      dir: 0.08,
+      dirKeys: [[0, -0.45], [22, 0.65], [44, -0.35], [66, 0.52]],
+      keys: [[0, 2.7], [28, 3.7], [56, 3.0]],
+      auto: { every: [5, 8], amp: [1.1, 2.1], width: 2.3, speed: 3.0, from: 4 },
+      turb: 0.28,
     },
+    terrain: [
+      { kind: "rock", x: -5.55, z: -2.5, r: 0.75, seed: 8 },
+      { kind: "isle", x: 5.75, z: 1.8, r: 0.92, seed: 15 },
+    ],
     gifts: {
-      from: 2.2,
-      every: [4.6, 6.2],
-      kinds: ["pebble", "fish", "frog", "bomb", "duck", "sponge", "bowling", "pebble", "fish"],
-      x: [-4.0, -1.2],
-      z: [-3.2, 3.2],
+      from: 1.8,
+      every: [4.8, 6.2],
+      kinds: ["sail", "pebble", "vane", "bomb", "frog", "duck", "sail", "sponge", "fish"],
+      x: [-3.8, -0.9],
+      z: [-3.0, 2.8],
     },
     stars: [
       [{ k: "score", v: 40 }],
       [{ k: "score", v: 70 }],
-      [{ k: "score", v: 80 }, { k: "gift", v: 5 }, { k: "assists", v: 3 }],
+      [{ k: "score", v: 70 }, { k: "gift", v: 5 }, { k: "assists", v: 3 }],
     ],
     hints: [
-      L("Toys are parachuting in. Tap a canopy to puff it away from your finger.", "Đồ chơi đang nhảy dù xuống. Chạm vào tán dù để thổi nó tránh xa ngón tay."),
-      L("Watch the shadow on the water: that is where it will land.", "Nhìn bóng trên mặt nước: đó là nơi nó sẽ hạ cánh."),
+      L("Parachutes carry toys — even Sailboats! Tap beside a silk canopy to puff it toward your target ring.", "Những tán dù mang đồ chơi — có cả Thuyền buồm! Chạm bên cạnh dù để thổi lệch về vòng bạn muốn."),
+      L("Check each drifting landing ring on the water; puff bombs away before they swap colors.", "Quan sát vòng đáp trượt theo gió trên mặt hồ; nhớ đẩy bom tránh xa khi sợ đảo màu bóng."),
     ],
   },
   {
-    // 16 — Wind Shadow: terrain as strategy. The holes sit in the lee; the balls have to get around the rock.
+    // 16 — Tacking Home: Sailboat Debut & Venturi Funnel! Steady headwind opposes goals; tack obliquely across the twin-rock throat!
     id: "2-5",
-    name: L("Wind Shadow", "Bóng gió"),
-    zone: [circ(0, 0, 4.6)],
-    balls: [B(-3.2, -2.2, 0), B(-2.6, -0.6, 0), B(-3.1, 1.4, 1), B(-2.3, 2.6, 1)],
-    holes: [H(1.9, -1.8, 0, 2), H(2.4, 2.1, 1, 2)],
-    time: 80,
-    budget: 5,
-    objects: ["pebble", "duck", "sponge"],
+    name: L("Tacking Home", "Căng buồm ngược gió"),
+    zone: [box(0, 0, 4.55, 4.45, 1.85)],
+    balls: [
+      B(-2.9, -2.05, 0), B(-1.65, -2.75, 0),
+      B(-2.85, 2.05, 1), B(-1.6, 2.75, 1),
+    ],
+    holes: [
+      H(3.15, -2.2, 0, 2),
+      H(3.15, 2.25, 1, 2),
+    ],
+    time: 85,
+    budget: 8,
+    objects: ["sail", "vane", "pebble", "duck", "sponge"],
+    unlocks: "drogue",
+    minScore: 40,
+    wind: {
+      dir: PI,
+      keys: [[0, 4.1], [25, 4.8], [52, 4.3], [80, 5.1]],
+      auto: { every: [7, 10], amp: [1.0, 1.7], width: 2.3, speed: 3.1, from: 8 },
+      turb: 0.28,
+    },
+    terrain: [
+      { kind: "rock", x: 0.4, z: -1.42, r: 0.72, seed: 3 },
+      { kind: "rock", x: 0.4, z: 1.48, r: 0.72, seed: 11 },
+    ],
+    stars: [
+      [{ k: "score", v: 40 }],
+      [{ k: "score", v: 60 }, { k: "object", kind: "sail", v: 1 }],
+      [{ k: "score", v: 60 }, { k: "assist", kind: "sail", v: 2 }, { k: "clear" }],
+    ],
+    hints: [
+      L("Headwind pins the balls west! Launch a Sailboat and tack diagonally — crosswind gives peak thrust.", "Gió ngược ghìm bóng về tây! Thả Thuyền buồm rồi đi chéo gió — gió ngang cho lực đẩy cực đại."),
+      L("Tap the Sailboat, then tap water to steer its tack. Note the speed-up through the gap between rocks!", "Chạm Thuyền buồm rồi chạm nước để chỉnh lái. Tận dụng khe tăng tốc Venturi giữa hai tảng đá!"),
+    ],
+  },
+  {
+    // 17 — Boomerang Loop: The "Aha! Wrong-Way Push" curved-stream carousel around a lush central mossy islet.
+    id: "2-6",
+    name: L("Boomerang Loop", "Vòng xoáy hồi lưu"),
+    zone: [box(0, 0, 4.6, 4.75, 1.9)],
+    balls: [
+      B(-2.85, -1.1, 0), B(-1.7, -2.95, 0),
+      B(0.55, -3.15, 1), B(2.65, -2.15, 1),
+    ],
+    holes: [
+      H(-2.85, 2.75, 0, 2),
+      H(-0.35, 3.2, 1, 2),
+    ],
+    time: 85,
+    budget: 7,
+    objects: ["sail", "vane", "pebble", "duck", "fish", "frog"],
     minScore: 40,
     wind: {
       dir: 0,
-      keys: [[0, 4.4], [30, 5.2], [60, 4.6]],
-      auto: { every: [6, 9], amp: [1, 1.8], width: 2.2, speed: 3.2, from: 8 },
-      turb: 0.3,
+      keys: [[0, 1.5]],
+      streams: [
+        // Upper eastbound express jet
+        { shape: box(-0.3, -2.85, 7.6, 1.85, 0.6), dir: 0.08, gain: 0, add: 5.6, soft: 1.0 },
+        // Eastern southbound elbow curve
+        { shape: box(3.05, 0.15, 2.0, 4.5, 0.7), dir: PI * 0.5 + 0.06, gain: 0, add: 5.5, soft: 1.0 },
+        // Southern westbound boomerang return jet straight into the holes!
+        { shape: box(0.2, 2.95, 7.8, 1.85, 0.6), dir: PI - 0.05, gain: 0, add: 5.6, soft: 1.0 },
+      ],
+      turb: 0.22,
     },
     terrain: [
-      { kind: "rock", x: 0.2, z: -1.8, r: 0.85, seed: 3 },
-      { kind: "reeds", x: 0.7, z: 2.1, r: 1.0, seed: 8 },
+      { kind: "isle", x: -0.15, z: 0.05, r: 1.12, seed: 19 },
     ],
     stars: [
       [{ k: "score", v: 40 }],
-      [{ k: "score", v: 60 }],
-      [{ k: "score", v: 60 }, { k: "lee", v: 2 }, { k: "clear" }],
-    ],
-    hints: [
-      L("Behind the rock the air is still. Slide a ball around its flank and let it settle.", "Sau tảng đá không khí đứng yên. Đẩy bóng vòng qua sườn đá để nó yên vị."),
-      L("The reed bed soaks up waves and shelters what lies behind it.", "Bãi lau hút sóng và che gió cho vùng phía sau."),
-    ],
-  },
-  {
-    // 17 — Crosswind: three lanes of air. Ride them, change lanes, find the loop.
-    id: "2-6",
-    name: L("Crosswind", "Gió ngang"),
-    zone: [box(0, 0, 4.5, 4.7, 1.8)],
-    balls: [B(-2.6, -3.0, 0), B(0.2, -3.3, 1), B(2.6, -2.7, 0), B(-2.9, 0.0, 1)],
-    holes: [H(-3.0, 3.1, 0, 2), H(-0.4, 3.5, 1, 2)],
-    time: 80,
-    budget: 6,
-    objects: ["pebble", "duck", "fish", "frog"],
-    minScore: 30,
-    wind: {
-      dir: 0,
-      keys: [[0, 2.0]],
-      streams: [
-        { shape: box(0, -3.2, 8, 1.9, 0.4), dir: 0, gain: 0, add: 3.4, soft: 1.1 },
-        { shape: box(0, 3.2, 8, 1.9, 0.4), dir: PI, gain: 0, add: 3.4, soft: 1.1 },
-        { shape: box(0, 0, 8, 1.1, 0.3), dir: 0, gain: 0, add: 0.0, soft: 0.9 },
-      ],
-      turb: 0.25,
-    },
-    stars: [
-      [{ k: "score", v: 30 }],
-      [{ k: "score", v: 50 }],
+      [{ k: "score", v: 60 }, { k: "merges", v: 1 }],
       [{ k: "score", v: 60 }, { k: "assist", kind: "wind", v: 3 }, { k: "clear" }],
     ],
     hints: [
-      L("Three lanes of air: east above, still in the middle, west below.", "Ba làn gió: phía trên thổi sang đông, giữa lặng, phía dưới thổi sang tây."),
-      L("Nudge a ball across the still lane to change direction.", "Đẩy bóng qua làn lặng ở giữa để đổi chiều."),
+      L("Push Coral UP — away from its ring! The clockwise breeze carries it right around the mossy islet.", "Đẩy bóng San hô LÊN — ngược khỏi vòng đích! Vành gió thuận chiều kim đồng hồ sẽ vòng nó quanh đảo rêu."),
+      L("Follow the ruffled bands and drifting leaves around the island, then sit back and watch the loop.", "Đọc dải nước gợn và lá trôi quanh đảo, rồi thả tay ngắm tự nhiên hoàn tất vòng hồi lưu."),
     ],
   },
   {
-    // 18 — A Gentle Push: a light breeze and a winding pond; every toy only has to do a little.
+    // 18 — Gale Harbor: Drift Anchor Debut & Mass-Resistance Trade-Off in a roaring gale!
     id: "2-7",
-    name: L("A Gentle Push", "Cú đẩy nhẹ"),
-    zone: [circ(-0.9, -0.4, 3.2), circ(1.2, 2.8, 3.0)],
-    balls: [B(-2.0, -1.8, 0), B(-0.2, -2.4, 0), B(-2.2, 0.4, 1)],
-    holes: [H(2.6, 4.0, 0, 2), H(0.3, 3.7, 1, 1)],
-    time: 75,
-    budget: 7,
-    objects: ["pebble", "duck", "sponge", "fish", "frog"],
-    minScore: 30,
-    wind: {
-      dir: 1.0,
-      keys: [[0, 1.7], [20, 2.2], [45, 1.6]],
-      auto: { every: [7, 10], amp: [0.8, 1.4], width: 2, speed: 2.4, from: 10 },
-      turb: 0.3,
-    },
-    terrain: [{ kind: "reeds", x: -1.9, z: 2.0, r: 0.8, seed: 5 }],
-    stars: [
-      [{ k: "score", v: 30 }],
-      [{ k: "score", v: 40 }],
-      [{ k: "score", v: 50 }, { k: "assists", v: 3 }, { k: "assist", kind: "wind", v: 2 }, { k: "clear" }],
-    ],
-    hints: [
-      L("The breeze is on your side. Small pushes, in the right order.", "Gió đứng về phía bạn. Những cú đẩy nhỏ, đúng thứ tự."),
-    ],
-  },
-  {
-    // 19 — Waiting for Wind: gusts arrive on a schedule, in lanes. Patience beats speed.
-    id: "2-8",
-    name: L("Waiting for Wind", "Chờ gió"),
-    zone: [box(0, 0, 3.9, 4.7, 1.7)],
-    balls: [B(-2.8, -0.2, 0), B(-2.8, 2.6, 1), B(-1.4, 0.9, 2)],
-    holes: [H(3.2, -2.0, 0, 2), H(3.2, 2.0, 1, 2), H(3.0, 0.0, 2, 1)],
-    time: 80,
-    budget: 4,
-    objects: ["pebble", "duck"],
-    minScore: 30,
-    wind: {
-      dir: 0,
-      keys: [[0, 0]],
-      gusts: [
-        { at: 6, amp: 6.0, width: 2.0, speed: 2.4, lane: [-2.0, 1.4] },
-        { at: 22, amp: 6.2, width: 2.0, speed: 2.4, lane: [2.1, 1.4] },
-        { at: 38, amp: 6.0, width: 2.0, speed: 2.4, lane: [0.0, 1.3] },
-        { at: 54, amp: 5.2, width: 2.6, speed: 2.4 },
-      ],
-      turb: 0.15,
-      forecast: true,
-    },
-    stars: [
-      [{ k: "score", v: 30 }],
-      [{ k: "score", v: 50 }],
-      [{ k: "score", v: 50 }, { k: "assist", kind: "wind", v: 3 }, { k: "clear" }],
-    ],
-    hints: [
-      L("The lake is dead calm. Gusts arrive on the ribbon, each in its own lane.", "Mặt hồ phẳng lặng. Gió giật đến theo dải dự báo, mỗi cơn một làn."),
-      L("Park a ball in the lane, then wait. A rushed ripple is a wasted gust.", "Đặt bóng vào làn gió rồi chờ. Gợn sóng vội vàng là phí một cơn gió."),
-    ],
-  },
-  {
-    // 20 — Wind Symphony: four movements. Calm, breeze, gale, release.
-    id: "2-9",
-    name: L("Wind Symphony", "Bản giao hưởng gió"),
-    zone: [box(0, -1.2, 4.3, 4.8, 2), circ(0, 3.6, 3.2)],
+    name: L("Gale Harbor", "Vịnh bão tố"),
+    zone: [box(0, 0, 4.15, 4.85, 1.8)],
     balls: [
-      B(-2.6, -4.0, 0), B(-1.0, -3.2, 0), B(2.4, -3.6, 1), B(1.2, -1.6, 1),
-      B(-3.0, 0.0, 2), B(-1.0, 1.0, 2, 2), B(3.0, 0.4, 3), B(1.0, 2.2, 3),
-      B(-1.8, 3.6, 3, 2), B(2.2, 4.2, 0),
+      B(-1.55, -2.55, 0), B(-2.65, -0.5, 0),
+      B(-1.55, 2.35, 1), B(-2.65, 0.75, 1),
+      B(0.15, 0.0, 2),
     ],
-    holes: [H(-2.5, -4.8, 0, 4), H(2.8, -4.5, 1, 3), H(-2.1, 4.0, 2, 3), H(1.9, 3.4, 3, 4)],
-    time: 110,
-    budget: 12,
-    objects: all7,
-    minScore: 80,
-    finale: true,
+    holes: [
+      H(2.7, -2.55, 0, 2),
+      H(2.7, 2.45, 1, 2),
+      H(2.9, 0.0, 2, 1),
+    ],
+    time: 85,
+    budget: 9,
+    objects: ["drogue", "vane", "sail", "pebble", "sponge", "bowling"],
+    minScore: 50,
     wind: {
-      dir: 0.25,
-      dirKeys: [[0, 0.25], [30, 0.25], [46, -0.55], [62, 0.55], [84, 0.3]],
-      keys: [[0, 0.4], [12, 1.6], [26, 2.8], [40, 4.8], [54, 6.2], [66, 4.0], [78, 1.8], [92, 0.4], [110, 0.2]],
+      dir: 0.08,
+      keys: [[0, 4.8], [14, 6.4], [28, 5.2], [44, 6.9], [60, 5.4], [78, 6.7]],
       gusts: [
-        { at: 20, amp: 2.0, width: 2.4, speed: 2.8 },
-        { at: 36, amp: 2.8, width: 2.4, speed: 3.0 },
-        { at: 47, amp: 3.6, width: 2.6, speed: 3.2 },
-        { at: 56, amp: 4.0, width: 2.8, speed: 3.4 },
-        { at: 67, amp: 2.4, width: 2.4, speed: 3.0 },
+        { at: 11, amp: 2.2, width: 2.5, speed: 3.3 },
+        { at: 32, amp: 2.6, width: 2.6, speed: 3.5 },
+        { at: 52, amp: 2.4, width: 2.5, speed: 3.4 },
       ],
-      streams: [{ shape: circ(0, 4.2, 3.4), dir: PI - 0.2, gain: 0.55, add: 0, soft: 1.4 }],
-      turb: 0.35,
+      turb: 0.36,
       forecast: true,
     },
     terrain: [
-      { kind: "reeds", x: -5.3, z: -1.5, r: 1.0, seed: 4 },
-      { kind: "rock", x: 0.2, z: -0.1, r: 0.8, seed: 11 },
+      { kind: "rock", x: -0.25, z: -2.55, r: 0.76, seed: 21 },
+      { kind: "reeds", x: -5.3, z: 0.2, r: 1.0, seed: 10 },
     ],
     stars: [
-      [{ k: "score", v: 80 }],
-      [{ k: "score", v: 110 }],
-      [{ k: "score", v: 130 }, { k: "assist", kind: "wind", v: 4 }, { k: "merges", v: 2 }],
+      [{ k: "score", v: 50 }],
+      [{ k: "score", v: 70 }, { k: "object", kind: "drogue", v: 1 }],
+      [{ k: "score", v: 70 }, { k: "assist", kind: "drogue", v: 2 }, { k: "merges", v: 2 }],
     ],
     hints: [
-      L("Four movements: stillness, breeze, gale, release. Let the lake lead the tempo.", "Bốn chương nhạc: tĩnh, gió nhẹ, bão gió, lắng xuống. Để mặt hồ dẫn nhịp."),
-      L("Use the gale to carry merged balls home before the wind lets go.", "Dùng cơn gió mạnh đưa bóng đã ghép về đích trước khi gió ngừng."),
+      L("In a gale, small balls skate wildly! Drop a Drift Anchor to pin a ball with its underwater chute.", "Trong bão lớn, bóng nhỏ bị cuốn mất kiểm soát! Thả Neo nước để giữ bóng bằng dù chìm dưới hồ."),
+      L("Merge a partner onto the anchored ball, then tap the orange float to snap it loose into the gale!", "Ghép bóng cùng màu vào bóng đang neo, rồi chạm phao cam để tháo chốt cho nó lao theo gió!"),
+    ],
+  },
+  {
+    // 19 — Drifting Timber: Dynamic Living Topology — two moored cedar driftwood logs swing and sweep moving wind shadows!
+    id: "2-8",
+    name: L("Drifting Timber", "Khúc gỗ trôi gió"),
+    zone: [circ(-1.0, -1.35, 3.6), circ(1.0, 1.65, 3.6)],
+    balls: [
+      B(-3.0, -2.5, 0), B(-1.6, -3.55, 0),
+      B(-2.75, -0.3, 1), B(-0.95, 2.35, 1),
+      B(0.95, -2.65, 2),
+    ],
+    holes: [
+      H(2.95, 0.9, 0, 2),
+      H(2.05, 3.65, 1, 2),
+      H(-0.85, 3.7, 2, 1),
+    ],
+    time: 90,
+    budget: 9,
+    objects: ["drogue", "vane", "sail", "pebble", "duck", "bomb"],
+    minScore: 50,
+    wind: {
+      dir: 0.42,
+      dirKeys: [[0, 0.15], [18, 1.05], [38, -0.18], [58, 0.95], [80, 0.3]],
+      keys: [[0, 2.4], [14, 4.2], [28, 1.6], [42, 4.8], [60, 2.1], [76, 4.5]],
+      gusts: [
+        { at: 12, amp: 3.4, width: 2.2, speed: 2.7, lane: [-1.4, 1.5] },
+        { at: 32, amp: 3.6, width: 2.2, speed: 2.8, lane: [1.5, 1.5] },
+        { at: 52, amp: 3.8, width: 2.4, speed: 2.9, lane: [0.0, 1.6] },
+      ],
+      turb: 0.3,
+      forecast: true,
+    },
+    terrain: [
+      { kind: "driftwood", x: -0.65, z: -1.1, r: 0.25, len: 1.25, angle: 1.32, slack: 0.9, seed: 3 },
+      { kind: "driftwood", x: 0.75, z: 1.55, r: 0.25, len: 1.2, angle: -0.95, slack: 0.95, seed: 9 },
+      { kind: "reeds", x: -3.25, z: 2.75, r: 0.82, seed: 5 },
+    ],
+    stars: [
+      [{ k: "score", v: 50 }],
+      [{ k: "score", v: 70 }, { k: "lee", v: 1 }],
+      [{ k: "score", v: 70 }, { k: "merges", v: 2 }, { k: "clear" }],
+    ],
+    hints: [
+      L("The moored cedar logs drift and twist in shifting gusts, dragging their glassy wind shadows with them.", "Hai khúc gỗ tuyết tùng trôi xoay theo từng đợt gió đổi chiều, kéo theo cả bóng gió phẳng lặng."),
+      L("Time your launches as the drifting timber opens a corridor, or anchor a ball beside it.", "Canh đúng nhịp khúc gỗ mở hành lang, hoặc thả Neo nước chờ ngay bên sườn gỗ."),
+    ],
+  },
+  {
+    // 20 — Tempest & Stillness: 100% Original 3-Lobe Compass Archipelago 4-Movement Systemic Set Piece Finale!
+    // Movement I (0–26s): Prelude Gathering | II (26–56s): Turning Tradewinds | III (56–90s): Crescendo Gale + 2 Golden Chutes | IV (90–125s & clear): Exhale.
+    id: "2-9",
+    name: L("Tempest & Stillness", "Bão nổi rồi lặng"),
+    zone: [
+      circ(0, -3.05, 3.25),
+      box(0, 0.15, 4.75, 2.55, 1.95),
+      circ(0, 3.35, 3.25),
+    ],
+    balls: [
+      // Northern cove: Coral pair primed for breeze sweep
+      B(-1.55, -4.3, 0), B(1.25, -4.55, 0),
+      // Western broad wing: Sun pair + Leaf seed
+      B(-3.4, -0.55, 1), B(-2.3, 1.1, 1),
+      B(-2.95, -1.95, 2),
+      // Eastern broad wing: Leaf tier-2 + Grape pair
+      B(2.8, -1.6, 2), B(3.35, 0.2, 3), B(2.65, 1.65, 3),
+      // Southern sanctuary cove: Coral & Grape anchor stones
+      B(-1.35, 4.45, 3), B(1.5, 4.35, 0),
+    ],
+    holes: [
+      H(0.0, -5.05, 0, 4),   // North compass drain — Coral
+      H(3.55, -0.65, 1, 3),  // East compass drain — Sun
+      H(-3.45, 0.75, 2, 3),  // West compass drain — Leaf
+      H(0.0, 5.15, 3, 4),    // South compass drain — Grape
+    ],
+    time: 125,
+    budget: 14,
+    objects: all10,
+    minScore: 90,
+    finale: true,
+    wind: {
+      dir: 0.12,
+      dirKeys: [
+        [0, 0.12],
+        [24, 0.2],
+        [42, 1.35],
+        [60, 2.75],
+        [78, -1.85],
+        [96, -0.55],
+        [125, 0.1],
+      ],
+      keys: [
+        [0, 0.35],   // I. Prelude: delicate hush
+        [14, 1.4],
+        [26, 2.9],   // II. Turning Tradewinds
+        [44, 4.4],
+        [58, 6.3],   // III. Crescendo Gale
+        [76, 6.8],
+        [90, 4.1],   // IV. Exhale
+        [108, 1.7],
+        [125, 0.35],
+      ],
+      gusts: [
+        { at: 26, amp: 2.4, width: 2.4, speed: 2.9 },
+        { at: 42, amp: 3.0, width: 2.5, speed: 3.1 },
+        { at: 58, amp: 3.8, width: 2.7, speed: 3.3 },
+        { at: 72, amp: 4.1, width: 2.8, speed: 3.4 },
+        { at: 86, amp: 2.5, width: 2.5, speed: 3.0 },
+      ],
+      streams: [
+        { shape: circ(0, -3.3, 2.9), dir: -PI * 0.5, gain: 0.32, add: 0.55, soft: 1.3 },
+        { shape: circ(0, 3.5, 2.9), dir: PI * 0.5, gain: 0.32, add: 0.55, soft: 1.3 },
+      ],
+      turb: 0.34,
+      forecast: true,
+    },
+    terrain: [
+      // Asymmetric twin granite Venturi pillars framing the heart basin
+      { kind: "rock", x: -1.55, z: -0.65, r: 0.66, seed: 7 },
+      { kind: "rock", x: 1.55, z: 0.65, r: 0.66, seed: 16 },
+      // Central drifting moored cedar timber pivoting as the tradewinds veer!
+      { kind: "driftwood", x: 0.0, z: 0.1, r: 0.23, len: 1.05, angle: 0.45, slack: 0.72, seed: 22 },
+      // Outer poetic shoreline framing anchors
+      { kind: "reeds", x: -5.45, z: -2.4, r: 0.95, seed: 4 },
+      { kind: "isle", x: 5.55, z: -3.25, r: 0.92, seed: 13 },
+    ],
+    // Crescendo reward drops arriving overhead during Movement II & III
+    gifts: {
+      from: 46,
+      every: [16, 18],
+      kinds: ["sail", "vane"],
+      x: [-2.0, 2.0],
+      z: [-1.8, 1.8],
+      altitude: 7.2,
+      ordered: true,
+    },
+    stars: [
+      [{ k: "score", v: 90 }],
+      [{ k: "score", v: 130 }, { k: "merges", v: 2 }],
+      [{ k: "score", v: 160 }, { k: "assist", kind: "wind", v: 3 }, { k: "assists", v: 3 }],
+    ],
+    hints: [
+      L("Four movements across the compass basin: Prelude, Tradewinds, Crescendo, and Exhale.", "Bốn chương nhạc giữa quần đảo la bàn: Khúc dạo đầu, Gió mậu dịch, Cao trào bão tố và Lắng dịu."),
+      L("Anchor key pairs in the Prelude, sail across the veering Tradewinds, and ride the Exhale home.", "Neo các cặp bóng trong Khúc dạo đầu, căng buồm khi Gió xoay chiều, và đón nhịp Lắng dịu về đích."),
     ],
   },
 ];
@@ -697,7 +851,10 @@ export const CHAPTERS: ChapterDef[] = [
   {
     id: 2,
     name: L("Breeze", "Làn gió"),
-    tagline: L("Wind bends every wave.", "Gió uốn cong mọi con sóng."),
+    tagline: L(
+      "Read the surface. Harness the wind.",
+      "Đọc mặt nước. Khai thác sức gió.",
+    ),
     mood: "breeze",
     levels: lv2,
   },

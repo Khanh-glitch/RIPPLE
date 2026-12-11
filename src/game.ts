@@ -4,7 +4,7 @@ import { ALL_LEVELS } from "./engine/levels";
 import { prepareWindPatterns } from "./engine/water";
 import type { WindInfo } from "./engine/wind";
 import { OBJECTS, OBJ_ORDER, DT, type Cond, type LevelDef, type ObjKind, L } from "./engine/defs";
-import { loadSave, writeSave, levelUnlocked, loadoutSlots, unlockedObjects, totalStars, nextLevelIdx, type Save } from "./engine/save";
+import { loadSave, writeSave, levelUnlocked, loadoutSlots, unlockedForLevel, totalStars, nextLevelIdx, type Save } from "./engine/save";
 import { audio } from "./audio/audio";
 import { PondRenderer, setRenderLang, type FrameUI, type HeldToy } from "./render/renderer";
 
@@ -43,7 +43,56 @@ export interface Snap {
   wind: (WindInfo & { forecastOn: boolean; sheltered: number }) | null;
   chutes: number;
   giftsLeft: number;
+  labWind: number;
+  movement: { idx: number; label: string } | null;
 }
+
+const LAB_WINDS: { label: { en: string; vi: string }; def: Partial<LevelDef> }[] = [
+  { label: L("Still", "Tĩnh"), def: {} },
+  {
+    label: L("Breeze", "Gió nhẹ"),
+    def: {
+      wind: { dir: 0.08, keys: [[0, 3.6]], turb: 0.28 },
+      terrain: [{ kind: "rock", x: -0.2, z: -0.6, r: 0.72, seed: 3 }],
+    },
+  },
+  {
+    label: L("Gale", "Bão gió"),
+    def: {
+      wind: { dir: 0.05, keys: [[0, 6.2]], auto: { every: [6, 9], amp: [1.5, 2.5], width: 2.4, speed: 3.2, from: 2 }, turb: 0.36, forecast: true },
+      terrain: [
+        { kind: "rock", x: -0.4, z: -1.1, r: 0.74, seed: 11 },
+        { kind: "reeds", x: -4.9, z: 0.4, r: 0.95, seed: 5 },
+      ],
+    },
+  },
+  {
+    label: L("Loop", "Hồi lưu"),
+    def: {
+      wind: {
+        dir: 0,
+        keys: [[0, 1.4]],
+        streams: [
+          { shape: { t: "b", x: 0, z: -2.6, a: 7, b: 1.6, r: 0.4 }, dir: 0, gain: 0, add: 3.9, soft: 1 },
+          { shape: { t: "b", x: 2.9, z: 0.1, a: 1.6, b: 3.6, r: 0.5 }, dir: Math.PI / 2, gain: 0, add: 3.7, soft: 1 },
+          { shape: { t: "b", x: 0, z: 2.7, a: 7, b: 1.6, r: 0.4 }, dir: Math.PI, gain: 0, add: 3.9, soft: 1 },
+        ],
+        turb: 0.22,
+      },
+      terrain: [{ kind: "isle", x: 0, z: 0.1, r: 0.96, seed: 19 }],
+    },
+  },
+  {
+    label: L("Open Gate", "Cửa gió"),
+    def: {
+      wind: { dir: 0, keys: [[0,4.2]], turb:.24, forecast:true },
+      gaps: [{t:"c",x:4.3,z:.2,a:1.3,b:1.3,r:0}],
+      drain:.6,
+      terrain:[{kind:"driftwood",x:1.4,z:.2,r:.24,len:1.2,angle:Math.PI/2,seed:7}],
+    },
+  },
+];
+export const LAB_WIND_LABELS = LAB_WINDS.map((x) => x.label);
 
 const MENU: LevelDef = {
   id: "menu",
@@ -90,6 +139,7 @@ class Game {
   canvas: HTMLCanvasElement | null = null;
   levelIndex = 0;
   lab = false;
+  labWind = 0;
   selected: ObjKind[] = [];
   armed: ObjKind | null = null;
   commanding: number | null = null;
@@ -174,8 +224,21 @@ class Game {
       wind: this.windSnap(),
       chutes: w.air.filter((a) => a.chute > 0).length,
       giftsLeft: w.lv.gifts ? w.giftsLeft() : 0,
+      labWind: this.labWind,
+      movement: this.finaleMovement(),
     };
     for (const f of this.listeners) f();
+  }
+
+  private finaleMovement(): Snap["movement"] {
+    const w = this.world;
+    if (this.screen !== "play" || this.lab || !w.lv.finale || !w.started) return null;
+    const t = w.time;
+    const clear = w.aliveBalls().length === 0 && !w.air.some((a) => a.kind === "ball");
+    if (clear || t >= 88) return { idx: 3, label: this.tr("IV · Exhale", "IV · Lắng dịu") };
+    if (t >= 56) return { idx: 2, label: this.tr("III · Crescendo", "III · Cao trào bão tố") };
+    if (t >= 25) return { idx: 1, label: this.tr("II · Tradewinds", "II · Gió mậu dịch") };
+    return { idx: 0, label: this.tr("I · Prelude", "I · Khúc dạo đầu") };
   }
 
   private windSnap(): Snap["wind"] {
@@ -213,7 +276,12 @@ class Game {
     const t = this.tr;
     if (this.hand?.active) return this.lt(OBJECTS[this.hand.kind].tip) + " · " + t("release to throw", "thả để ném");
     if (this.screen === "play" && w.air.some((a) => a.chute > 0) && !this.hand?.active) return t("Tap a canopy to puff it away from your finger · watch its shadow", "Chạm vào tán dù để thổi nó tránh xa ngón tay · nhìn bóng của nó");
-    if (this.commanding) return t("Tap the water to set the heading", "Chạm mặt nước để chỉ hướng");
+    if (this.commanding) {
+      const ck = w.bodies.find((b) => b.id === this.commanding)?.kind;
+      if (ck === "sail") return t("Tap water to tack · gold arc = fastest crosswind reach", "Chạm nước để chỉnh lái · cung vàng = gió ngang nhanh nhất");
+      if (ck === "vane") return t("Tap water to rotate the windbreak angle", "Chạm nước để xoay góc chắn / chuyển hướng gió");
+      return t("Tap the water to set the heading", "Chạm mặt nước để chỉ hướng");
+    }
     if (this.armed) return t(`Tap the water to drop ${this.lt(OBJECTS[this.armed].name)}`, `Chạm mặt nước để thả ${this.lt(OBJECTS[this.armed].name)}`);
     if (this.screen !== "play" || this.lab) return this.lab ? t("Water lab · drag toys onto the pond", "Phòng nghịch nước · kéo đồ chơi thả xuống ao") : "";
     const hs = w.lv.hints;
@@ -232,6 +300,7 @@ class Game {
     prepareWindPatterns();
     this.renderer.quality = this.save.settings.quality;
     this.renderer.setWorld(this.world);
+    this.refresh();
     canvas.addEventListener("pointerdown", this.onCanvasDown);
     window.addEventListener("pointermove", this.onMove);
     window.addEventListener("pointerup", this.onUp);
@@ -303,15 +372,34 @@ class Game {
     this.screen = s;
     this.refresh();
   }
+  openBreeze() {
+    audio.play("ui");
+    this.save = { ...this.save, breezeOpen: true };
+    this.store();
+    this.refresh();
+  }
+  cycleLabWind() {
+    audio.play("ui");
+    this.labWind = (this.labWind + 1) % LAB_WINDS.length;
+    if (this.lab) this.startLab();
+    else this.refresh();
+  }
   openLevel(i: number) {
     if (!levelUnlocked(this.save, i)) return;
     audio.play("ui");
     this.levelIndex = i;
     const l = ALL_LEVELS[i];
-    const avail = l.objects.filter((k) => unlockedObjects(this.save).includes(k));
+    const avail = l.objects.filter((k) => unlockedForLevel(this.save, i).includes(k));
     const slots = loadoutSlots(this.save);
+    // Prioritize required 3-star toys & fresh Chapter 02 wind tools if not yet chosen
+    const req = l.stars
+      .flat()
+      .filter((c): c is { k: "object" | "assist"; kind: ObjKind; v: number } => (c.k === "object" || c.k === "assist") && c.kind !== "wind")
+      .map((c) => c.kind)
+      .filter((k) => avail.includes(k));
     const prev = this.save.loadout.filter((k) => avail.includes(k));
-    this.selected = (prev.length ? prev : avail).slice(0, slots);
+    const order = Array.from(new Set([...req, ...prev, ...avail]));
+    this.selected = order.slice(0, slots);
     this.screen = "brief";
     this.refresh();
   }
@@ -344,7 +432,8 @@ class Game {
     this.lab = true;
     this.paused = false;
     this.selected = OBJ_ORDER.slice();
-    this.setWorld(new World(MENU, true));
+    const preset = LAB_WINDS[this.labWind];
+    this.setWorld(new World({ ...MENU, ...preset.def, id: `lab-${this.labWind}` }, true));
     this.screen = "play";
     this.refresh();
   }
@@ -397,7 +486,7 @@ class Game {
   }
   resetProgress() {
     const settings = this.save.settings;
-    this.save = { ...loadSave(), v: 1, levels: {}, loadout: [], seen: [], settings };
+    this.save = { ...loadSave(), v: 1, breezeOpen: false, levels: {}, loadout: [], seen: [], settings };
     this.store();
     this.go("home");
   }
@@ -433,7 +522,7 @@ class Game {
         this.commandPoint = null;
       } else {
         const tool = w.pickTool(p.x, p.z);
-        if (tool && (tool.kind === "fish" || tool.kind === "frog")) this.commanding = tool.id;
+        if (tool && (tool.kind === "fish" || tool.kind === "frog" || tool.kind === "sail" || tool.kind === "vane")) this.commanding = tool.id;
         else this.commanding = null;
       }
       this.refresh();
@@ -448,8 +537,9 @@ class Game {
     // 2) interact with a floating toy
     const tool = w.pickTool(p.x, p.z);
     if (tool) {
-      if (tool.kind === "fish" || tool.kind === "frog") {
+      if (tool.kind === "fish" || tool.kind === "frog" || tool.kind === "sail" || tool.kind === "vane") {
         this.commanding = tool.id;
+        this.commandPoint = { x: p.x, z: p.z };
         audio.play("ui");
       } else w.use(p.x, p.z);
       this.refresh();
@@ -485,6 +575,9 @@ class Game {
   }
   onMove = (e: PointerEvent) => {
     if (this.renderer?.blocked) { this.cancelHold(); return; }
+    if (this.commanding && this.renderer && this.screen === "play" && !this.paused) {
+      this.commandPoint = this.toWorld(e.clientX, e.clientY);
+    }
     const h = this.hand;
     if (!h || h.pid !== e.pointerId) return;
     h.px = e.clientX; h.py = e.clientY;
@@ -615,9 +708,10 @@ class Game {
       else if (now > this.endAt) this.finishLevel(w.result);
     }
     const home = !playing && !(this.screen === "guide" && this.guideReturn === "play");
+    const tv = this.hand?.active ? this.throwVel(this.hand) : null;
     const heldToy: HeldToy | null =
       this.hand?.active
-        ? { kind: this.hand.kind, x: this.hand.x, z: this.hand.z, y: this.hand.y, yaw: this.hand.yaw, tx: this.hand.sx, tz: this.hand.sz, valid: this.hand.valid, land: this.hand.land, scale: 1 + 0.12 * Math.exp(-this.hand.t * 6) * Math.sin(this.hand.t * 30) }
+        ? { kind: this.hand.kind, x: this.hand.x, z: this.hand.z, y: this.hand.y, vx: tv!.tvx, vz: tv!.tvz, yaw: this.hand.yaw, tx: this.hand.sx, tz: this.hand.sz, valid: this.hand.valid, land: this.hand.land, scale: 1 + 0.12 * Math.exp(-this.hand.t * 6) * Math.sin(this.hand.t * 30) }
         : null;
     this.ui = {
       held: heldToy, commandId: this.commanding, commandPoint: this.commandPoint, lang: this.lang,
@@ -643,7 +737,7 @@ class Game {
     if (now - this.lastWindAudio < 90) return;
     this.lastWindAudio = now;
     const w = this.world;
-    if (!live || !w.wind || this.lab) {
+    if (!live || !w.wind) {
       if (this.windAudioOn) {
         audio.setWind(null);
         this.windAudioOn = false;
@@ -652,6 +746,7 @@ class Game {
     }
     const info = w.wind.info(w.time, 1, 1);
     const gp = w.wind.gustPan();
+    const ta = w.toyAudio();
     this.windAudioOn = true;
     audio.setWind({
       speed: info.speed + gp.amp * 0.15,
@@ -659,6 +754,8 @@ class Game {
       pan: gp.amp > 0.4 ? gp.x / 6 : 0,
       leaves: w.terrain.some((t) => t.kind === "reeds") ? 1 : 0.6,
       shelter: w.wind.shelter(0, 0.5),
+      sail: ta.sail,
+      drogue: ta.drogue,
     });
   }
 
@@ -710,6 +807,14 @@ class Game {
         case "gift": audio.play("chute", { pan: (e.x || 0) / 6 }); break;
         case "catch": if (e.inside) audio.play("star", { v: 0 }); break;
         case "terrainhit": audio.play("hit", { v: Math.min(3, e.s * 0.6) }); break;
+        case "wood_knock": audio.play("wood_knock", { v: Math.min(3, e.s * 0.65), pan: (e.x || 0) / 6 }); haptic(8); break;
+        case "reed_brush": audio.play("reed_brush", { v: Math.min(3, e.s * 0.6), pan: (e.x || 0) / 6 }); break;
+        case "sail_trim": audio.play("sail_trim", { pan: (e.x || 0) / 6 }); haptic(9); break;
+        case "sail_luff": audio.play("sail_luff", { pan: (e.x || 0) / 6 }); break;
+        case "vane_set": audio.play("vane_set", { pan: (e.x || 0) / 6 }); haptic(10); break;
+        case "drogue_lock": audio.play("drogue_lock", { pan: (e.x || 0) / 6 }); haptic(12); break;
+        case "drogue_release": audio.play("drogue_release", { pan: (e.x || 0) / 6 }); haptic(14); break;
+        case "finale_exhale": audio.play("finale_exhale"); haptic(15); break;
       }
     }
   }

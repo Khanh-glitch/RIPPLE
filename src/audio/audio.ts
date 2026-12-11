@@ -22,14 +22,21 @@ const cooldown: Record<string, number> = {
   splash: 0.043,
 };
 type Cue = { tier?: number; combo?: number; v?: number; kind?: string; pan?: number };
-/** Wind and parachute voices are synthesised live (no bundled recordings, so nothing extra to license). */
-const SYNTH = new Set(["gust", "puff", "chute", "chime"]);
+/** Wind, sailing and tactile wood/canvas foley voices synthesised live (no extra assets to license). */
+const SYNTH = new Set([
+  "gust", "puff", "chute", "chime",
+  "sail_trim", "sail_luff", "vane_set",
+  "drogue_lock", "drogue_release",
+  "wood_knock", "reed_brush", "finale_exhale",
+]);
 export interface WindVoice {
   speed: number; // 0..~8
   gust: number; // 0..1
   pan: number; // -1..1, where the gust is
   leaves: number; // 0..1 vegetation presence
   shelter: number; // 0..1 how sheltered the lake centre is
+  sail?: number; // 0..1 active sailboat hull-wake speed & taut canvas energy
+  drogue?: number; // 0..1 active drift-anchor subsurface tether tension
 }
 type Voice = {
   node: AudioBufferSourceNode;
@@ -57,7 +64,11 @@ class AudioEngine {
   private water?: AudioBufferSourceNode;
   private noise?: AudioBuffer;
   private windOut?: GainNode;
-  private wn?: { body: BiquadFilterNode; hiss: BiquadFilterNode; gBody: GainNode; gHiss: GainNode; gRum: GainNode; pan: StereoPannerNode; lfoGain: GainNode };
+  private wn?: {
+    body: BiquadFilterNode; hiss: BiquadFilterNode; wake: BiquadFilterNode; taut: BiquadFilterNode;
+    gBody: GainNode; gHiss: GainNode; gRum: GainNode; gWake: GainNode; gTaut: GainNode;
+    pan: StereoPannerNode; lfoGain: GainNode;
+  };
 
   init() {
     if (this.ctx) {
@@ -161,15 +172,21 @@ class AudioEngine {
     };
     const body = mk("bandpass", 300, 0.55),
       hiss = mk("bandpass", 3400, 0.8),
-      rum = mk("lowpass", 110, 0.7);
+      rum = mk("lowpass", 110, 0.7),
+      wake = mk("bandpass", 1450, 1.15),
+      taut = mk("bandpass", 195, 5.2);
     const gBody = c.createGain(),
       gHiss = c.createGain(),
-      gRum = c.createGain();
-    gBody.gain.value = gHiss.gain.value = gRum.gain.value = 0;
+      gRum = c.createGain(),
+      gWake = c.createGain(),
+      gTaut = c.createGain();
+    gBody.gain.value = gHiss.gain.value = gRum.gain.value = gWake.gain.value = gTaut.gain.value = 0;
     const pan = c.createStereoPanner();
     src.connect(body).connect(gBody).connect(pan);
     src.connect(hiss).connect(gHiss).connect(pan);
     src.connect(rum).connect(gRum).connect(pan);
+    src.connect(wake).connect(gWake).connect(this.windOut);
+    src.connect(taut).connect(gTaut).connect(this.windOut);
     // leaves flutter: a slow LFO riding on the hiss band
     const lfo = c.createOscillator(),
       lfoGain = c.createGain();
@@ -185,9 +202,9 @@ class AudioEngine {
     src.start(0, Math.random() * 2);
     lfo.start();
     lfo2.start();
-    this.wn = { body, hiss, gBody, gHiss, gRum, pan, lfoGain };
+    this.wn = { body, hiss, wake, taut, gBody, gHiss, gRum, gWake, gTaut, pan, lfoGain };
   }
-  /** Continuous wind bed driven by the same field as the water (null silences it). */
+  /** Continuous wind bed driven by the same field & wind-toys as the water (null silences it). */
   setWind(v: WindVoice | null) {
     const c = this.ctx;
     if (!c) return;
@@ -198,15 +215,21 @@ class AudioEngine {
     const t = c.currentTime;
     const s = v ? Math.min(1, v.speed / 7) : 0,
       g = v?.gust ?? 0,
-      lv = v?.leaves ?? 0;
+      lv = v?.leaves ?? 0,
+      sl = v?.sail ?? 0,
+      dr = v?.drogue ?? 0;
     const open = 1 - (v?.shelter ?? 0) * 0.55;
     const set = (p: AudioParam, x: number, tc = 0.22) => p.setTargetAtTime(x, t, tc);
     set(w.gBody.gain, v ? (0.02 + 0.42 * Math.pow(s, 1.15) + g * 0.14) * open : 0);
     set(w.body.frequency, 200 + 650 * s + g * 260);
     set(w.gHiss.gain, v ? (0.02 + 0.2 * Math.pow(s, 1.4) * (0.45 + lv * 0.9)) * (0.6 + 0.4 * open) : 0);
-    set(w.lfoGain.gain, v ? 0.05 * s * (0.4 + lv) : 0);
+    set(w.lfoGain.gain, v ? 0.055 * s * (0.4 + lv) : 0);
     set(w.hiss.frequency, 2400 + 2600 * s);
     set(w.gRum.gain, v ? 0.75 * Math.pow(Math.max(0, s - 0.5), 1.3) * open : 0, 0.5);
+    set(w.gWake.gain, v ? sl * 0.18 : 0, 0.16);
+    set(w.wake.frequency, 1100 + sl * 1250, 0.18);
+    set(w.gTaut.gain, v ? dr * 0.14 : 0, 0.24);
+    set(w.taut.frequency, 160 + dr * 95, 0.24);
     set(w.pan.pan, Math.max(-0.8, Math.min(0.8, v?.pan ?? 0)), 0.3);
   }
   private synth(name: string, p: Cue) {
@@ -236,8 +259,45 @@ class AudioEngine {
         pan.disconnect();
       };
     };
+    const tone = (dur: number, f0: number, f1: number, peak: number, type: OscillatorType = "sine") => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(peak, t + Math.min(0.014, dur * 0.2));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(pan);
+      o.start(t);
+      o.stop(t + dur + 0.03);
+      o.onended = () => { o.disconnect(); g.disconnect(); pan.disconnect(); };
+    };
     if (name === "gust") burst(2.4, 260, 900, 0.7, 0.2 + Math.min(1, (p.v ?? 1) / 4) * 0.45, 0.9);
     else if (name === "puff") burst(0.26, 1900, 650, 1.2, 0.3, 0.03);
+    else if (name === "sail_trim") {
+      burst(0.21, 980, 420, 1.4, 0.34, 0.015);
+      tone(0.14, 155, 88, 0.16, "triangle");
+    } else if (name === "sail_luff") {
+      burst(0.14, 420, 210, 1.6, 0.22, 0.02);
+      window.setTimeout(() => this.ctx && this.sfxVol > 0 && burst(0.13, 360, 190, 1.5, 0.18, 0.02), 115);
+    } else if (name === "vane_set") {
+      tone(0.12, 245, 165, 0.2, "triangle");
+      burst(0.24, 1200, 520, 1.0, 0.22, 0.025);
+    } else if (name === "drogue_lock") {
+      tone(0.18, 260, 540, 0.2, "sine");
+      tone(0.11, 680, 410, 0.1, "triangle");
+    } else if (name === "drogue_release") {
+      tone(0.19, 320, 820, 0.22, "sine");
+      burst(0.16, 2200, 900, 1.8, 0.2, 0.012);
+    } else if (name === "wood_knock") {
+      const lv = Math.min(1, 0.35 + (p.v ?? 1) * 0.22);
+      tone(0.11, 355, 220, 0.22 * lv, "triangle");
+      tone(0.07, 610, 440, 0.11 * lv, "sine");
+    } else if (name === "reed_brush") {
+      burst(0.28, 3100, 1550, 1.3, Math.min(0.28, 0.12 + (p.v ?? 1) * 0.08), 0.035);
+    } else if (name === "finale_exhale") {
+      [0, 2, 4, 7, 9].forEach((n, idx) => window.setTimeout(() => this.ctx && this.play("chime", { tier: n + 2, pan: (idx - 2) * 0.32 }), idx * 240));
+    }
     else if (name === "chute") {
       for (let i = 0; i < 3; i++) window.setTimeout(() => this.ctx && this.sfxVol > 0 && burst(0.11, 700 + i * 120, 420, 1.4, 0.2, 0.012), i * 85);
     } else if (name === "chime") {

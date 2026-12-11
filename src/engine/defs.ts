@@ -39,11 +39,15 @@ export type ObjKind =
   | "duck"
   | "sponge"
   | "fish"
-  | "frog";
+  | "frog"
+  | "vane"
+  | "sail"
+  | "drogue";
 export interface ObjDef {
   kind: ObjKind;
   cost: number;
   emoji: string;
+  chapter?: 1 | 2;
   name: LText;
   desc: LText;
   tip: LText;
@@ -142,6 +146,48 @@ export const OBJECTS: Record<ObjKind, ObjDef> = {
     ),
     tip: L("Gather the cluster", "Gom và tụ cụm"),
   },
+  vane: {
+    kind: "vane",
+    cost: 2,
+    emoji: "🚧",
+    chapter: 2,
+    r: 0.56,
+    fall: 0.28,
+    name: L("Windbreak", "Phao chắn gió"),
+    desc: L(
+      "Twin pontoons carrying an orientable louvered sail screen. Place it broadside to carve a calm leeward harbor, or tap it to angle the baffle and deflect wind sideways.",
+      "Hai phao gỗ nâng cánh chắn gió xoay hướng. Đặt ngang gió để tạo vùng khuất phẳng lặng, hoặc chạm để xoay chéo nhằm chuyển hướng luồng gió sang bên.",
+    ),
+    tip: L("Shelter or deflect wind", "Che hoặc bẻ hướng gió"),
+  },
+  sail: {
+    kind: "sail",
+    cost: 3,
+    emoji: "⛵",
+    chapter: 2,
+    r: 0.52,
+    fall: 0.27,
+    name: L("Sailboat", "Thuyền buồm"),
+    desc: L(
+      "No motor — driven purely by apparent wind and a deep keel. Tap the boat, then tap water to steer its tack. Cross-winds (beam reach) give peak thrust; pointing straight upwind stalls the sail.",
+      "Không động cơ — chạy hoàn toàn bằng gió biểu kiến và sống thuyền sâu. Chạm thuyền rồi chạm nước để chỉnh lái. Gió ngang tạo lực đẩy mạnh nhất; chĩa thẳng ngược gió buồm sẽ phập phồng đứng lại.",
+    ),
+    tip: L("Harness wind into thrust", "Khai thác gió thành lực đẩy"),
+  },
+  drogue: {
+    kind: "drogue",
+    cost: 2,
+    emoji: "⚓",
+    chapter: 2,
+    r: 0.36,
+    fall: 0.24,
+    name: L("Drift Anchor", "Neo nước"),
+    desc: L(
+      "A cork float tethered to a submerged sea-anchor chute. Auto-hooks nearby balls to cut wind drift by ~82%, though ripples also move them slower. Tap the float to cut loose when the right gust hits.",
+      "Phao bần nối chiếc dù nước chìm dưới mặt hồ. Tự móc vào bóng gần để giảm ~82% trôi gió, nhưng sóng chạm cũng đẩy nặng hơn. Chạm phao để thả chốt đúng lúc cơn gió thuận tới.",
+    ),
+    tip: L("Subsurface drift brake", "Hãm trôi dưới mặt nước"),
+  },
 };
 export const OBJ_ORDER: ObjKind[] = [
   "pebble",
@@ -151,6 +197,9 @@ export const OBJ_ORDER: ObjKind[] = [
   "fish",
   "frog",
   "bowling",
+  "vane",
+  "sail",
+  "drogue",
 ];
 
 // ---------- Level schema ----------
@@ -218,22 +267,29 @@ export interface WindDef {
   turb?: number; // 0..1 background gustiness
   forecast?: boolean; // show the forecast ribbon in the HUD
 }
-/** Landscape that blocks, shelters and absorbs. */
+/** Landscape that blocks, shelters and absorbs — plus buoyant drifting cedar timber. */
 export interface TerrainDef {
-  kind: "rock" | "isle" | "reeds";
+  kind: "rock" | "isle" | "reeds" | "driftwood";
   x: number;
   z: number;
   r: number;
   seed?: number;
+  /** Half-length for elongated driftwood timber (world units). */
+  len?: number;
+  /** Initial yaw angle in radians (driftwood). */
+  angle?: number;
+  /** Elastic underwater mooring leash radius (driftwood). */
+  slack?: number;
 }
-/** Parachute drops (Level 15): toys float down on canopies carried by the wind. */
+/** Parachute drops (Level 15 & Finale): toys float down on scalloped silk canopies carried by the wind. */
 export interface GiftPlan {
   from: number;
   every: [number, number];
-  kinds: ObjKind[]; // each is used exactly once per run (order shuffled)
+  kinds: ObjKind[]; // each is used exactly once per run (shuffled unless ordered: true)
   x: [number, number];
   z: [number, number];
   altitude?: number;
+  ordered?: boolean;
 }
 export interface ModDef {
   type: "current" | "wind";
@@ -259,6 +315,10 @@ export interface LevelDef {
   terrain?: TerrainDef[];
   gifts?: GiftPlan;
   finale?: boolean; // let the lake exhale before the result card
+  /** Optional wind gates in the buoy boundary, sharing visible/collision geometry. */
+  gaps?: ZonePrim[];
+  /** Distance beyond an open-gate pond at which an escaping ball is lost. */
+  drain?: number;
 }
 export interface ChapterDef {
   id: number;
@@ -297,7 +357,7 @@ export const DT = 1 / 60;
 
 // One geometry source for the visible buoy floats and their ball colliders.
 export const BUOY_RADIUS = 0.17;
-export function buoyPoints(zone: ZonePrim[]): { x: number; z: number }[] {
+export function buoyPoints(zone: ZonePrim[], gaps?: ZonePrim[]): { x: number; z: number }[] {
   const cx = zone.reduce((s, p) => s + p.x, 0) / zone.length;
   const cz = zone.reduce((s, p) => s + p.z, 0) / zone.length;
   const poly: { x: number; z: number }[] = [];
@@ -326,7 +386,7 @@ export function buoyPoints(zone: ZonePrim[]): { x: number; z: number }[] {
       pts.push(poly[i]);
     }
   }
-  return pts;
+  return gaps?.length ? pts.filter((p) => !gaps.some((g) => zoneSd([g], p.x, p.z) < 0)) : pts;
 }
 
 // Mechanical roles, shared with aiming and the in-game effect display.
@@ -349,6 +409,37 @@ export const TOOL_RULES = {
   fish: { life: 6, speed: 2.8, motor: 8, steering: 4, reach: 0.22 },
   frog: { hops: 3, reach: 2.0, kick: 3.1, jump: 2.6, wave: 0.62 },
   bowling: { radius: 3.3, gather: 1, life: 1.5, pull: 7.5, rebound: 0.18 },
+  vane: {
+    halfWidth: 1.18,
+    thickness: 0.28,
+    life: 26,
+    shelter: 0.94,
+    wakeLen: 6.2,
+    deflect: 0.62,
+    anchor: 24,
+    damping: 7.5,
+  },
+  sail: {
+    life: 16,
+    maxSpeed: 4.35,
+    keelGrip: 6.8,
+    hullDrag: 0.68,
+    thrust: 3.9,
+    noGoRad: 0.58, // ~33 deg off headwind begins luffing
+    turnRate: 5.4,
+    pushReach: 0.3,
+    pushMotor: 10.0,
+  },
+  drogue: {
+    life: 24,
+    grabRadius: 1.75,
+    tetherLen: 0.92,
+    maxLinks: 2,
+    windCut: 0.86, // 86% reduction of wind drift on tethered balls
+    waveDrag: 2.9, // extra hydrodynamic drag resisting sudden impulses too
+    spring: 22,
+    damping: 8.6,
+  },
 } as const;
 
 // ---------- Wind coupling constants (shared by simulation, prediction and UI) ----------
@@ -372,5 +463,8 @@ export const SAIL: Record<ObjKind, number> = {
   bomb: 1.15,
   fish: 0.85,
   frog: 0.9,
+  vane: 0.35,
+  sail: 2.1,
+  drogue: 0.18,
 };
 export const sailOfBall = (t: number) => 1 / Math.pow(massOf(radiusOf(t)), 0.6);

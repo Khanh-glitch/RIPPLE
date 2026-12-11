@@ -28,9 +28,10 @@ const FETCH_F0 = 4.2;
 
 /** Shelter strength and wake length (in obstacle radii) per landscape kind. */
 export const SHELTER = {
-  rock: { s: 0.94, len: 5.5 },
-  isle: { s: 0.96, len: 6.5 },
-  reeds: { s: 0.72, len: 4.2 },
+  rock: { s: 0.95, len: 6.0 },
+  isle: { s: 0.97, len: 7.0 },
+  reeds: { s: 0.74, len: 4.4 },
+  driftwood: { s: 0.82, len: 5.2 },
   toy: { s: 0.42, len: 3.6 },
 } as const;
 
@@ -40,6 +41,14 @@ export interface Obstacle {
   r: number;
   s: number;
   len: number;
+  /** Optional oriented baffle / log half-width perpendicular to normal (nx, nz). */
+  hw?: number;
+  nx?: number;
+  nz?: number;
+  /** 0..1 aerodynamic flow deflection off angled baffles (windbreak vane). */
+  deflect?: number;
+  /** Solid blunt body produces lateral Venturi acceleration around flanks. */
+  solid?: boolean;
 }
 interface ActiveGust {
   d: number;
@@ -159,7 +168,9 @@ export class Wind implements WindForcing {
     this.rng = mulberry(seed * 2654435761);
     this.sched = (this.def.gusts ?? []).slice().sort((a, b) => a.at - b.at);
     this.autoWait = this.def.auto ? this.def.auto.from ?? 0 : 1e9;
-    this.obs = this.terrain.map((t) => ({ x: t.x, z: t.z, r: t.r, s: SHELTER[t.kind].s, len: SHELTER[t.kind].len }));
+    this.obs = this.terrain
+      .filter((t) => t.kind !== "driftwood")
+      .map((t) => ({ x: t.x, z: t.z, r: t.r, s: SHELTER[t.kind].s, len: SHELTER[t.kind].len, solid: t.kind !== "reeds" }));
     this.rebuild(0, 0);
   }
 
@@ -239,27 +250,87 @@ export class Wind implements WindForcing {
     return out;
   }
 
-  private shelterAt(x: number, z: number, ex: number, ez: number, wake: { v: number }) {
+  private mod = { wk: 0, boost: 1, dx: 0, dz: 0 };
+  private shelterAt(x: number, z: number, ex: number, ez: number) {
     let keep = 1,
-      wk = 0;
+      wk = 0,
+      boost = 1,
+      defX = 0,
+      defZ = 0;
     const each = (o: Obstacle) => {
       const rx = x - o.x,
         rz = z - o.z;
       const a = rx * ex + rz * ez;
+      const qSigned = -rx * ez + rz * ex;
+      if (o.hw && o.hw > 0) {
+        // Oriented baffle / floating timber: projected cross-wind span depends strictly on angle to air flow.
+        const nx = o.nx ?? 1,
+          nz = o.nz ?? 0;
+        const tx = -nz,
+          tz = nx;
+        const facing = Math.abs(ex * nx + ez * nz);
+        const span = Math.max(o.r * 0.85, o.hw * facing + o.r * 0.55);
+        // Slight shift of wake centerline downstream along the oblique chord
+        const shift = (tx * ex + tz * ez) * Math.min(o.hw * 0.4, Math.max(0, a) * 0.14);
+        const q = Math.abs(qSigned - shift);
+        if (a > -o.r * 0.45) {
+          const w = span * (1 + 0.065 * Math.max(0, a) / Math.max(0.5, span));
+          const lat = 1 - sm(w * 0.72, w * 1.18, q);
+          const along = Math.exp(-Math.max(0, a - o.r * 0.4) / Math.max(1.2, o.len * (0.45 + 0.45 * facing)));
+          const s = o.s * (0.35 + 0.65 * facing) * lat * along * sm(-o.r * 0.35, o.r * 0.5, a);
+          keep *= 1 - s;
+          const edge = Math.exp(-(((q - w * 0.98) / (w * 0.42)) ** 2));
+          wk = Math.max(wk, o.s * facing * edge * along * sm(0, o.r + 0.3, a));
+        }
+        // Aerodynamic deflection jet sliding off the windward face of an angled windbreak vane
+        if (o.deflect && facing > 0.22 && facing < 0.94) {
+          const al = rx * tx + rz * tz;
+          const an = rx * nx + rz * nz;
+          const dotW = ex * nx + ez * nz;
+          const sign = dotW >= 0 ? 1 : -1; // face toward downstream side
+          const tSign = ex * tx + ez * tz >= 0 ? 1 : -1;
+          const windwardDist = -an * sign;
+          const jetAhead = al * tSign;
+          if (windwardDist > -0.7 && windwardDist < 1.8 && jetAhead > -o.hw && jetAhead < o.hw + 4.4) {
+            const envW = Math.exp(-(((windwardDist - 0.15) / 0.95) ** 2));
+            const envL = sm(-o.hw, 0.2, jetAhead) * (1 - sm(o.hw + 0.6, o.hw + 4.4, jetAhead));
+            const strength = o.deflect * Math.sin(Math.acos(facing) * 2) * envW * envL;
+            defX += tx * tSign * strength;
+            defZ += tz * tSign * strength;
+            boost = Math.min(1.42, boost + strength * 0.28);
+          }
+        }
+        return;
+      }
+      if (a <= -o.r * 0.85) return;
+      const q = Math.abs(qSigned);
+      // Lateral Venturi compression + shoulder wrap around solid boulders / islets (peaks inside twin-rock throats)
+      if (o.solid && a > -o.r * 0.85 && a < o.r * 2.1 && q > o.r * 0.72 && q < o.r * 2.65) {
+        const va = Math.exp(-(((a - o.r * 0.15) / (o.r * 1.15)) ** 2));
+        const vq = Math.exp(-(((q - o.r * 1.38) / (o.r * 0.72)) ** 2));
+        const vAmp = 0.26 * o.s * va * vq;
+        boost = Math.min(1.48, boost + vAmp);
+        const qDir = qSigned >= 0 ? 1 : -1;
+        const wrap = (a < 0.2 * o.r ? 0.26 : -0.18) * va * vq * qDir;
+        defX += -ez * wrap;
+        defZ += ex * wrap;
+      }
       if (a <= -o.r * 0.2) return;
-      const q = Math.abs(-rx * ez + rz * ex);
-      const w = o.r * (1 + (0.1 * Math.max(0, a)) / o.r);
-      const lat = 1 - sm(w * 0.62, w * 1.18, q);
-      const along = Math.exp(-Math.max(0, a - o.r * 0.6) / (o.r * (o.len * 0.55)));
-      const s = o.s * lat * along * sm(-o.r * 0.2, o.r * 0.7, a);
+      const w = o.r * (1 + (0.08 * Math.max(0, a)) / o.r);
+      const lat = 1 - sm(w * 0.68, w * 1.16, q);
+      const along = Math.exp(-Math.max(0, a - o.r * 0.55) / (o.r * (o.len * 0.58)));
+      const s = o.s * lat * along * sm(-o.r * 0.2, o.r * 0.55, a);
       keep *= 1 - s;
-      // turbulent shear layers at the flanks of the wake
-      const edge = Math.exp(-(((q - w * 0.95) / (w * 0.55)) ** 2));
-      wk = Math.max(wk, o.s * edge * Math.exp(-Math.max(0, a) / (o.r * o.len * 0.7)) * sm(0, o.r, a));
+      // turbulent shear layers at the flanks of the leeward wake
+      const edge = Math.exp(-(((q - w * 0.98) / (w * 0.46)) ** 2));
+      wk = Math.max(wk, o.s * edge * Math.exp(-Math.max(0, a) / (o.r * o.len * 0.72)) * sm(0, o.r, a));
     };
     for (const o of this.obs) each(o);
     for (const o of this.dyn) each(o);
-    wake.v = wk;
+    this.mod.wk = wk;
+    this.mod.boost = boost;
+    this.mod.dx = defX;
+    this.mod.dz = defZ;
     return 1 - keep;
   }
 
@@ -267,7 +338,6 @@ export class Wind implements WindForcing {
     const { data } = this;
     const hasObs = this.obs.length + this.dyn.length > 0;
     const turb = this.def.turb ?? 0.25;
-    const wake = { v: 0 };
     const v = { x: 0, z: 0 };
     // fetch map depends on direction and static obstacles only
     this.fetchAge++;
@@ -282,23 +352,28 @@ export class Wind implements WindForcing {
         this.free(x, z, v);
         const sp = Math.hypot(v.x, v.z);
         const tn = noise(x * 0.42 - v.x * clock * 0.5 + 11.3, z * 0.42 - v.z * clock * 0.5 + clock * 0.07);
-        const tf = 1 + turb * (tn - 0.5) * 1.5;
+        const tf = 1 + turb * (tn - 0.5) * 1.45;
         let ux = v.x * tf,
           uz = v.z * tf;
-        let sh = 0;
-        wake.v = 0;
-        if (hasObs && sp > 0.05) sh = this.shelterAt(x, z, v.x / sp, v.z / sp, wake);
-        ux *= 1 - sh;
-        uz *= 1 - sh;
+        let sh = 0,
+          wk = 0;
+        if (hasObs && sp > 0.05) {
+          sh = this.shelterAt(x, z, v.x / sp, v.z / sp);
+          wk = this.mod.wk;
+          const b = this.mod.boost;
+          ux = (ux + this.mod.dx * sp) * b * (1 - sh);
+          uz = (uz + this.mod.dz * sp) * b * (1 - sh);
+        }
         const U = Math.hypot(ux, uz);
-        // gust level: how far above the base flow we are
-        const gl = Math.min(1.4, Math.max(0, (sp - this.baseU * this.fade) / 4));
+        // gust level: how far above the base flow we are (highlights approaching squall lines)
+        const gl = Math.min(1.5, Math.max(0, (sp - this.baseU * this.fade) / 3.2));
         const o = idx * 4;
-        const fg = this.fetch[idx];
+        // collapse dynamic effective fetch directly behind windbreaks / driftwood / boulders
+        const fg = this.fetch[idx] * (1 - sh * 0.88);
         data[o] = ux;
         data[o + 1] = uz;
         data[o + 2] = fg;
-        data[o + 3] = Math.min(1.6, turb * 0.6 + wake.v * 0.9 + gl * 0.7);
+        data[o + 3] = Math.min(1.85, turb * 0.45 + wk * 0.92 + gl * 1.15);
         // wave forcing: grows with the square of speed beyond the capillary threshold, scaled by fetch
         const over = Math.max(0, U - 0.7);
         this.amp[idx] = WIND_TUNE.gain * Math.pow(over, WIND_TUNE.power) * fg;

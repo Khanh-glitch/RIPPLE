@@ -87,39 +87,44 @@ void main(){
   idle*=1.+min(0.,w.r);
   vec2 grad=w.gb+idle;
   // ---- Breeze: the same air the simulation uses roughens the surface below the grid resolution ----
-  float rough=0.,wlap=0.,wfoam=0.;
+  float rough=0.,wlap=0.,wfoam=0.,gustBand=0.,leeEdge=0.,shelterGlow=0.;
 #ifdef RIPPLE_BREEZE
+  vec2 windDirC=vec2(1.,0.);
   if(uWindOn>.5){
     vec4 wt=texture(uWind,clamp((p-vec2(${OX.toFixed(5)},${WIND_Z0.toFixed(5)}))/vec2(${WIND_W.toFixed(5)},${WIND_H.toFixed(5)}),.001,.999));
     float wU=length(wt.xy);
-    // Below this threshold gate and whitecaps are exactly zero. Crosswind's
-    // still lane must not evaluate an unused direction or capillary trains.
-    if(wU>.45){
-    vec2 wd=wt.xy/max(wU,.45);
+    vec2 wd=wU>1e-3?wt.xy/max(wU,1e-3):vec2(1.,0.);
+    windDirC=wd;
     float fetch=wt.z,turb=wt.w;
     float s=dot(p,wd),q=dot(p,vec2(-wd.y,wd.x));
-    // cat's paws: patches of ruffled water born in gusts and carried by the air
-    float paws=noise(vec2(s*.5-uTime*wU*.38,q*.75)+7.3)*.75+noise(vec2(s*1.3-uTime*wU*.5,q*1.9)+3.1)*.25;
-    paws=smoothstep(.26,.74,paws+.32*turb);
-    float gate=smoothstep(.45,2.4,wU)*(.3+.7*fetch);
-    float amp=gate*mix(.4,1.,paws)*(.8+.14*min(wU,6.));
+    float adv=uTime*max(.85,wU*.46);
+    // cat's paws: travelling patches of capillary chop born in gusts and stretched lightly across the puff
+    float paws=noise(vec2(s*.58-adv,q*.48)+7.3)*.68+noise(vec2(s*1.55-adv*1.32,q*1.25)+3.1)*.32;
+    paws=smoothstep(.24,.76,paws+.28*turb);
+    float gate=smoothstep(.45,2.3,wU)*smoothstep(.12,.88,fetch);
+    gustBand=smoothstep(.58,1.42,turb)*gate;
+    shelterGlow=(1.-smoothstep(.18,.68,fetch))*smoothstep(.04,.55,turb);
+    leeEdge=smoothstep(.35,.88,turb)*(1.-smoothstep(.28,.82,fetch))*smoothstep(.08,.36,fetch);
+    float amp=gate*mix(.46,1.18,paws)*(.85+.18*min(wU,7.))*(1.+.38*gustBand);
     vec2 cg=vec2(0.);
-    // three capillary-gravity trains (about 0.42, 0.22 and 0.12 units), spread around the wind and warped so crests break up
+    // three directional capillary-gravity wavelet trains warped organically so crests read direction without tiling
     for(int i=0;i<3;i++){
       float fi=float(i);
-      float k=15.+fi*14.+fi*fi*4.;
-      float c=1.5+fi*.8+wU*.16;
-      float ang=(fi-1.)*.4+.9*(noise(vec2(s*.35+fi*5.,q*.4-uTime*.15))-.5);
+      float k=13.5+fi*12.5+fi*fi*3.5;
+      float c=1.8+fi*.95+wU*.24;
+      float ang=(fi-1.)*.32+.72*(noise(vec2(s*.36+fi*5.,q*.48-uTime*.18))-.5);
       vec2 di=vec2(wd.x*cos(ang)-wd.y*sin(ang),wd.x*sin(ang)+wd.y*cos(ang));
-      float ph=k*(dot(p,di)-c*uTime*.3)+3.2*noise(p*1.9+fi*9.1+uTime*.1);
-      float a=amp*.05/(1.+fi*.7);
+      float ph=k*(dot(p,di)-c*uTime*.36)+2.6*noise(vec2(s*1.5-adv*.4,q*2.3)+fi*9.1);
+      float a=amp*.072/(1.+fi*.58);
       cg+=di*a*cos(ph);
       wlap-=a*k*sin(ph);
     }
     grad+=cg;
-    rough=clamp(gate*(.35+.65*paws)*min(1.,wU/4.)+turb*.1*gate,0.,1.);
-    wfoam=smoothstep(.74,.95,noise(vec2(s*2.1-uTime*wU*.55,q*9.)))*smoothstep(4.6,7.4,wU)*paws*fetch;
-    }
+    rough=clamp(gate*(.42+.58*paws)*min(1.,wU/3.5)+gustBand*.28,0.,1.);
+    // faint directional Langmuir wind-streaks in strong breeze and whitewater spindrift in gales
+    float streak=noise(vec2(s*1.4-adv*1.5,q*7.6)+2.1);
+    float driftLine=smoothstep(.76,.95,streak)*smoothstep(2.6,5.2,wU)*paws*fetch*.16;
+    wfoam=smoothstep(.69,.93,noise(vec2(s*2.2-adv*1.75,q*8.8)))*smoothstep(4.3,7.1,wU)*paws*fetch+driftLine;
   }
 #endif
   // rings (cosmetic returns of falling spray)
@@ -161,14 +166,23 @@ void main(){
   // sky + sun reflection
   vec3 sk=skyCol(r,sun,p);
   col=mix(col,sk*vec3(.95,1.,1.02),clamp(F*1.25,0.,.8));
+#ifdef RIPPLE_BREEZE
+  // real sailor's reading cue: wind-ruffled capillary water reflects deeper zenith teal-blue & breaks pebbles,
+  // making adjacent leeward wind shadows glow crisp, warm and mirror-clear by direct optical contrast
+  col=mix(col,col*vec3(.74,.90,.99)+vec3(.0,.028,.052),rough*.54);
+  col=mix(col,col*vec3(.76,.91,1.)+vec3(.02,.055,.078),gustBand*.32);
+  col+=vec3(.04,.095,.085)*shelterGlow*.38;
+  col+=vec3(.68,.95,.98)*leeEdge*.24;
+#else
   col=mix(col,col*vec3(.9,.97,1.),rough*.5);
-  float spec=pow(max(dot(r,sun),0.),mix(140.,52.,rough));
-  col+=vec3(1.,.97,.9)*spec*mix(.55,.44,rough);
+#endif
+  float spec=pow(max(dot(r,sun),0.),mix(140.,44.,rough));
+  col+=vec3(1.,.97,.9)*spec*mix(.55,.52,rough);
   // sparkle glints on the micro-ripples
   float glintDot=max(dot(normalize(vec3(-grad.x*3.,1.,-grad.y*3.)),normalize(sun+V)),0.);
   float glint=pow(glintDot,900.);
-  col+=vec3(1.)*glint*.55*(1.-uCalm*.4)*(1.+rough*1.2);
-  col+=vec3(1.,.98,.92)*pow(glintDot,240.)*rough*.3;
+  col+=vec3(1.)*glint*.55*(1.-uCalm*.4)*(1.+rough*1.65+gustBand*.95);
+  col+=vec3(.96,.99,1.)*pow(glintDot,190.)*(rough*.38+gustBand*.22);
   col+=vec3(.07,.12,.10)*max(w.r,0.)*.8;
   col*=1.+min(w.r,0.)*.3;
   col+=vec3(.7,.95,1.)*ringSh*.32;
@@ -231,12 +245,32 @@ void main(){
   for(int i=0;i<8;i++){
     if(i>=uTN)break;
     vec4 tr=uTer[i];
-    float td=length(p-tr.xy)-tr.z;
-    if(td>.95)continue; // shoreline foam tail < 8e-22
-    float shal=smoothstep(.95,-.05,td);
-    col=mix(col,col*vec3(.78,1.05,.98)+vec3(.04,.1,.08),shal*(tr.w>1.5?.2:.45));
-    float lap2=.5+.5*sin(uTime*1.3+atan(p.y-tr.y,p.x-tr.x)*3.+tr.x*2.);
-    w.a=max(w.a,exp(-pow((td-.02)*7.5,2.))*(.35+.35*lap2)*step(0.,td));
+    vec2 dp=p-tr.xy;
+    float rlen=length(dp);
+    float ang=atan(dp.y,dp.x);
+    // organic multi-lobe silhouette matching each procedural 3D river stone / islet
+    float warp=1.+.075*sin(ang*3.+tr.x*3.7)+.05*cos(ang*5.-tr.y*2.9)+.028*sin(ang*7.+tr.x*1.9+tr.y);
+    float td=rlen-tr.z*warp;
+    if(td>1.05)continue;
+    float isReeds=step(1.5,tr.w)*step(tr.w,2.5);
+    if(isReeds>.5){
+      // rooted reed bed: soft dappled peat/silt bed shade, NEVER a hard circular border
+      float bedD=smoothstep(.65,-.35,td);
+      float dap=.65+.35*noise(p*5.5+tr.xy);
+      col*=1.-bedD*dap*.34;
+    } else {
+      // rock or mossy islet: warm shallow gravel shelf + undercut contact AO + directional lapping meniscus
+      float shal=smoothstep(1.05,-.08,td);
+      col=mix(col,col*vec3(.80,1.06,.97)+vec3(.03,.075,.065),shal*.5);
+      float ao=smoothstep(.38,-.12,td);
+      col*=1.-ao*.38;
+      vec2 rn=rlen>1e-3?dp/rlen:vec2(1.,0.);
+      float windFace=.55+.45*clamp(-dot(rn,windDirC),-.4,1.);
+      float lap=.5+.5*sin(uTime*1.85-td*14.+ang*3.+tr.x*2.4);
+      float foamRim=exp(-pow((td-.035)*9.2,2.))*(.26+.38*lap)*windFace;
+      float rippleRing=exp(-pow((td-.24-.06*sin(uTime*1.4+ang*2.))*13.,2.))*.14*lap*windFace;
+      w.a=max(w.a,(foamRim+rippleRing)*smoothstep(-.05,.04,td));
+    }
   }
 #endif
   float fo=min(1.,w.a+wfoam*.55);
@@ -295,7 +329,7 @@ in vec3 vN,vW,vLocal;
 in vec4 vDonor;
 out vec4 outColor;
 uniform highp sampler2D uField;
-uniform int uModel,uSymbol,uClip;
+uniform int uModel,uSymbol,uClip,uMat;
 #ifdef RIPPLE_INSTANCED
 in vec3 vInstanceColor;
 #define uColor vInstanceColor
@@ -311,15 +345,36 @@ float sym(vec2 q){
   if(uSymbol==2) return 1.-smoothstep(.49,.55,max(abs(q.x),abs(q.y)));
   return 1.-smoothstep(.67,.73,abs(q.x)+abs(q.y));
 }
+float mgrain(vec3 p){
+  float a=sin(p.x*21.+sin(p.z*17.+p.y*13.));
+  float b=cos(p.z*34.-sin(p.x*29.-p.y*19.));
+  return a*.5+b*.5;
+}
 void main(){
-  float h=field(vW.xz).r;
+  vec4 wf=field(vW.xz);
+  float h=wf.r;
   float below=vW.y-h;
   if(uClip==1&&below<-.03)discard;
-  vec3 n=normalize(vN),sun=normalize(vec3(-.46,.86,-.38)),view=vec3(0,1,0);
+  if(uClip==2&&below>.05)discard;
+  vec3 n=normalize(uMat>0&&!gl_FrontFacing?-vN:vN);
+  vec3 sun=normalize(vec3(-.46,.86,-.38)),view=vec3(0,1,0);
   float nd=max(dot(n,sun),0.);
   float wrap=max(dot(n,sun)*.5+.5,0.);
   vec3 base=uModel==1?vDonor.rgb*uColor:uColor;
   float gloss=uModel==1?vDonor.a:uGloss;
+  if(uMat==2){
+    // subtle procedural mineral / wood micro-grain for stone boulders and weathered driftwood
+    float g1=mgrain(vLocal*2.1);
+    float g2=mgrain(vLocal*6.4+vec3(2.7,1.3,4.1));
+    base*=1.+g1*.075+g2*.045;
+  } else if(uMat==1){
+    // organic cellular variation for waxy lily pads, lotus petals and reed culms
+    base*=1.+mgrain(vLocal*4.2)*.04;
+  } else if(uMat==3){
+    // fine woven canvas / maritime linen sheen
+    float weave=sin(vLocal.x*58.)*sin(vLocal.y*58.);
+    base*=1.+weave*.028;
+  }
   if(uSymbol>=0&&uModel==0&&vLocal.y>.62){
     vec2 q=vLocal.xz;
     float a=sym((q-vec2(0,-.12))*1.65);
@@ -328,22 +383,51 @@ void main(){
     base=mix(base,vec3(.99,.98,.91),max(a,pip)*.88);
   }
   vec3 refl=reflect(-view,n);
-  float spec=pow(max(dot(n,normalize(sun+view)),0.),mix(18.,120.,gloss));
+  float wet=uClip==1?1.-smoothstep(.0,uMat==2?.26:.18,below):0.;
+  float effGloss=uMat==2?mix(gloss,max(gloss,.88),wet):gloss;
+  float spec=pow(max(dot(n,normalize(sun+view)),0.),mix(18.,128.,effGloss));
   float sky=pow(max(dot(n,normalize(vec3(.65,.8,.2))),0.),8.);
   float rim=pow(1.-max(n.y,0.),2.2);
   vec3 env=mix(vec3(.55,.78,.88),vec3(.88,.97,1.),clamp(refl.y*.5+.5,0.,1.));
-  vec3 col=base*(.38+.34*wrap+.42*nd)+vec3(.75,.90,.94)*(sky*.12)+env*rim*(.12+.2*gloss)+vec3(1.,.98,.88)*spec*(.2+.7*gloss);
-  // subsurface-ish glow for translucent candy balls
-  col+=base*pow(1.-max(n.y,0.),1.5)*.12;
-  if(uClip==1){
-    col*=.74+.26*smoothstep(0.,.18,below);       // wet darkening near the waterline
-    float meniscus=exp(-pow((below-.012)*28.,2.));
-    col=mix(col,vec3(.85,.97,1.),meniscus*.45);
+  vec3 col=base*(.36+.34*wrap+.44*nd)+vec3(.75,.90,.94)*(sky*.12)+env*rim*(.12+.22*effGloss)+vec3(1.,.98,.88)*spec*(.18+.72*effGloss);
+  if(uMat==0){
+    // subsurface-ish glow for translucent candy balls & original glossy toys
+    col+=base*pow(1.-max(n.y,0.),1.5)*.12;
+  } else if(uMat==1){
+    // physically inspired foliage & lotus petal translucency (SSS backlighting)
+    float back=pow(clamp(dot(-n,sun)*.55+.45,0.,1.),2.0);
+    col+=base*vec3(1.18,1.12,.68)*back*.24;
+    // soft bounce caustic light reflected upward off the turquoise pond surface
+    col+=vec3(.08,.26,.24)*clamp(-n.y*.5+.5,0.,1.)*.22;
+  } else if(uMat==2){
+    // cool turquoise skylight bounce off water onto stone flanks & damp timber undersides
+    col+=vec3(.07,.24,.26)*rim*.34;
+    // gentle sunlit warm stone bounce on upward facets
+    col*=mix(1.,.58,wet*.85);
+  } else if(uMat==3){
+    // warm translucent sunlit silk / linen canvas glow (sails, parachutes, louvered windbreaks)
+    float trans=clamp(dot(-n,sun)*.5+.55,0.,1.);
+    col+=base*vec3(1.15,1.02,.82)*trans*.22;
+    col+=vec3(.12,.25,.28)*rim*.18;
   }
-  if(uDeep>0.) col=mix(col,col*vec3(.45,.72,.85)+vec3(.0,.05,.08),uDeep);
+  if(uClip==1){
+    if(uMat!=2) col*=.74+.26*smoothstep(0.,.18,below);
+    float meniscus=exp(-pow((below-.012)*30.,2.));
+    col=mix(col,vec3(.86,.98,1.),meniscus*(uMat==2?.56:.44));
+  }
+  float alpha=uAlpha;
+  if(uClip==2){
+    // submerged partial-submersion pass: Beer-Lambert cyan-teal water attenuation + delicate caustic shimmer
+    float dsub=max(0.,-below);
+    float att=exp(-dsub*1.9);
+    float cs=.5+.5*sin((vW.x+wf.g*.6)*9.+uTime*1.7)*cos((vW.z+wf.b*.6)*9.-uTime*1.3);
+    col=mix(vec3(.03,.24,.30),col*vec3(.44,.80,.88)+vec3(.14,.34,.36)*cs*.35,att);
+    alpha*=clamp(att*.78+.08,0.,.82);
+  }
+  if(uDeep>0.) col=mix(col,col*vec3(.42,.74,.86)+vec3(.0,.06,.09),uDeep);
   col=mix(col,vec3(1.),uFlash);
   col+=uGlow;
-  outColor=vec4(clamp(col,0.,1.),uAlpha);
+  outColor=vec4(clamp(col,0.,1.),alpha);
 }`;
 
 export const vertPart = `#version 300 es

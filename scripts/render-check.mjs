@@ -28,7 +28,7 @@ for (let trial = 0; trial < 60; trial++) {
     for (const [array, indices, count, radius] of [
       [holes, t.holes, 6, i => Math.max(holes[i * 4 + 2] * opens[i], .001) * 2.6],
       [rings, t.rings, 16, i => rings[i * 4 + 2] * 2.4 + .05 + .32],
-      [terrain, t.terrain, 8, i => terrain[i * 4 + 2] + .95],
+      [terrain, t.terrain, 8, i => terrain[i * 4 + 2] * 1.153 + 1.05],
     ]) for (let i = 0; i < count; i++) if (Math.hypot(px - array[i * 4], pz - array[i * 4 + 1]) <= radius(i)) assert(indices.includes(i), 'lost local effect');
   }
   assert(coverage.every(x => x === 1), 'tile gap');

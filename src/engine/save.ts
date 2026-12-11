@@ -12,6 +12,7 @@ export interface Settings {
 export interface Save {
   v: 1;
   tutorial?: number;
+  breezeOpen?: boolean;
   levels: Record<string, { stars: number; best: number }>;
   loadout: ObjKind[];
   settings: Settings;
@@ -21,6 +22,7 @@ export interface Save {
 const KEY = "ripple.revision3.save.v1";
 const defaults = (): Save => ({
   v: 1,
+  breezeOpen: false,
   levels: {},
   loadout: [],
   seen: [],
@@ -58,17 +60,38 @@ export function writeSave(s: Save) {
 export const isCleared = (s: Save, id: string) =>
   (s.levels[id]?.stars ?? 0) > 0;
 export function levelUnlocked(s: Save, idx: number) {
-  return idx === 0 || isCleared(s, ALL_LEVELS[idx - 1].id);
+  if (idx === 0) return true;
+  if (s.breezeOpen && idx >= 11) return true;
+  return isCleared(s, ALL_LEVELS[idx - 1].id);
 }
 export function unlockedObjects(s: Save): ObjKind[] {
   const set = new Set<ObjKind>();
-  for (const l of ALL_LEVELS)
-    if (l.unlocks && isCleared(s, l.id)) set.add(l.unlocks);
+  for (let i = 0; i < ALL_LEVELS.length; i++) {
+    const l = ALL_LEVELS[i];
+    if (!l.unlocks) continue;
+    if (isCleared(s, l.id) || (s.breezeOpen && i < 11)) set.add(l.unlocks);
+  }
   return OBJ_ORDER.filter((k) => set.has(k));
 }
-/** Plants-vs-Zombies style: the seed tray grows with progress (3 -> 4 -> 5 slots). */
+/** Objects unlocked for a specific level briefing (honors sequential unlocks and Breeze direct access). */
+export function unlockedForLevel(s: Save, idx: number): ObjKind[] {
+  const set = new Set<ObjKind>(unlockedObjects(s));
+  if (s.breezeOpen && idx >= 11) {
+    for (let i = 0; i < idx; i++) {
+      const u = ALL_LEVELS[i].unlocks;
+      if (u) set.add(u);
+    }
+  }
+  return OBJ_ORDER.filter((k) => set.has(k));
+}
+/** Plants-vs-Zombies style: the seed tray grows with progress (3 -> 4 -> 5 -> 6 slots in Breeze). */
 export function loadoutSlots(s: Save) {
-  return 3 + (isCleared(s, "1-4") ? 1 : 0) + (isCleared(s, "1-8") ? 1 : 0);
+  return (
+    3 +
+    (isCleared(s, "1-4") || s.breezeOpen ? 1 : 0) +
+    (isCleared(s, "1-8") || s.breezeOpen ? 1 : 0) +
+    (isCleared(s, "2-4") ? 1 : 0)
+  );
 }
 export const totalStars = (s: Save) =>
   Object.values(s.levels).reduce((a, b) => a + b.stars, 0);
