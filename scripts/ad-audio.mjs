@@ -26,6 +26,9 @@ function cue(e){
   if(k==='merge')return ['merge',.72,.88+Math.min(6,e.tier??1)*.075];
   if(k==='capture')return [e.ok?'capture':'lost',.72,.98+(Math.min(6,e.tier??1)-1)*.045];
   if(k==='explode')return[k,.75];
+  if(k==='rebound')return ['bowling',.64];
+  if(k==='squeeze')return ['sponge',.61];
+  if(k==='vane_set')return [cycle('ui',2),.22];
   if(['hop','bonk','drop','swap','badtap','lost'].includes(k))return[k,.57];
   if(k==='catch'&&e.inside)return['star',.7];
   if(['aim','sail_trim','anchor'].includes(k))return [cycle('ui',2),.24];

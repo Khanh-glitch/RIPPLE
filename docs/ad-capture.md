@@ -76,3 +76,13 @@ local hold/release/prime actions in process, optionally adds a few droplets,
 and damps camera shake. It does not modify source under src, runtime's
 standard Vite configuration, game physics, saves, or any public deployment.
 Never commit any of the video, browser caches, or generated JPGs.
+
+The cinema playlist contains eight core rushes across Stillwater and Breeze.
+Use 07-bowling-and-sponge for the staged gather/charge/release and
+08-windbreak-shelter for the gust-deflection comparison. In the latter,
+measurements use two fixed water coordinates on the sheltered and exposed
+sides. The scene borrows Level 13 terrain and stages the wind timing rather
+than claiming unedited campaign play. Run 09-duck-bank-and-pocket explicitly
+for the additional native rebound angle; it does not replace the default
+Duck take. Each capture server uses a separate dependency cache keyed to
+its loopback port for parallel scratch-only render jobs.

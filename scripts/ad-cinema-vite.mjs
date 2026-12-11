@@ -55,7 +55,7 @@ function flora(s){
   return hit(s,'g.uniform2fv(this.U("uHalf"), half);','g.uniform2fv(this.U("uHalf"), half);\n    g.uniform4fv(this.U("uCinema"), (window as any).__RIPPLE_CINEMA || [0,0,0,0]);');
 }
 const port=Number(process.env.RIPPLE_CAPTURE_PORT||5210);
-const server=await createServer({plugins:[{name:'ripple-offline-camera',enforce:'pre',transform(source,id){
+const server=await createServer({cacheDir:`../.ripple-capture-vite-${port}`,plugins:[{name:'ripple-offline-camera',enforce:'pre',transform(source,id){
   const src=source.replaceAll('\r\n','\n'), url=id.split('?')[0].replaceAll('\\','/');
   if(url.endsWith('/src/render/shaders.ts'))return shader(src);
   if(url.endsWith('/src/render/renderer.ts'))return renderer(src);

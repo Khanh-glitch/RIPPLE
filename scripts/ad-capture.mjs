@@ -25,13 +25,18 @@ const captures = {
   '04-sailing-breeze': { scene:'sail', frames:115, text:'Sailboat tacking into live wind; Level 16 scenery', hud:false },
   '05-sky-regatta': { scene:'chute', frames:122, text:'Level 15: actual gift canopy descent and puff', hud:true },
   '06-frog-skip': { scene:'frog', frames:100, text:'Three directed hops, surface impacts', hud:false },
+  ...(cinema?{
+    '07-bowling-and-sponge':{scene:'gather',frames:202,text:'Bowling trough groups the balls; sponge absorbs and releases a stored wave',hud:false},
+    '08-windbreak-shelter':{scene:'shelter',frames:222,text:'Windbreak swings broadside, diverting the wind and making a sheltered lane',hud:false},
+    '09-duck-bank-and-pocket':{scene:'bank',frames:196,text:'Drop the duck, bank the moving ball sideways, then score in the pocket',hud:false}
+  }:{}),
 };
-const mobileFrames={merge:186,drag:198,chain:186,sail:210,chute:225,frog:186};
+const mobileFrames={merge:186,drag:198,chain:186,sail:210,chute:225,frog:186,gather:202,shelter:222,bank:196};
 if(portrait)for(const c of Object.values(captures)){c.hud=true;c.frames=mobileFrames[c.scene];}
-if(cinema)for(const c of Object.values(captures)){c.hud=false;c.frames=({drag:165,merge:162,chain:156,sail:189,chute:207,frog:168})[c.scene];}
+if(cinema)for(const c of Object.values(captures)){c.hud=false;c.frames=({drag:165,merge:162,chain:156,sail:189,chute:207,frog:168,gather:202,shelter:222,bank:196})[c.scene];}
 const requested = process.argv.slice(2).filter(x=>!['--portrait','--cinema'].includes(x));
 for(const k of requested) if(k!=='--runtime'&&!captures[k]) throw Error('Unknown scene: '+k);
-const names = requested.length ? requested.filter(n=>captures[n]) : Object.keys(captures);
+const names = requested.length ? requested.filter(n=>captures[n]) : Object.keys(captures).filter(n=>n!=='09-duck-bank-and-pocket');
 const errors=[], cwd=process.cwd();
 const mut=process.env.RIPPLE_CHROME || undefined;
 const browser=await pw.chromium.launch({headless:true,executablePath:mut,args:[
@@ -117,7 +122,7 @@ async function stage(p, meta) {
     // before fixed stepping so software compositors cannot defer a presentation.
     if(portrait){r.g.finish();r.frameQueue.disable(r.g);}
     RA.recordInput=false;g.cancelHold();g.armed=null;g.commanding=null;g.commandPoint=null;g.endAt=0;g.result=null;
-    const silk=portrait?{merge:'soft',chain:'spray',drag:'landing',frog:'landing'}[scene]:null;
+    const silk=portrait?{merge:'soft',chain:'spray',drag:'landing',bank:'landing',frog:'landing'}[scene]:null;
     if(silk)r.consume=(evs,w)=>{
       RA.baseConsume(evs,w);
       for(const e of evs){
@@ -135,12 +140,25 @@ async function stage(p, meta) {
     else {
       let lv={id:'lab-ad-'+scene,name:{en:'Water Lab',vi:'Water Lab'},zone:[{t:'c',x:0,z:0,a:5.4,b:5.4,r:0}],balls:[],holes:[],
         time:999,budget:99,objects:OBJ_ORDER,minScore:0,stars:[[],[],[]],hints:[]};
+      if(scene==='bank')lv.holes=[{x:1.34,z:-.81,c:2,t:1}];
       if(scene==='merge')lv.holes=[portrait?{x:-.35,z:2.40,c:2,t:2}:{x:2.53,z:0,c:2,t:2}];
+      if(scene==='shelter')lv={...ALL_LEVELS[12],id:'lab-ad-shelter',balls:[],holes:[],budget:99,objects:OBJ_ORDER,
+        wind:{...ALL_LEVELS[12].wind,dir:0,keys:[[0,4.6]],gusts:[{at:1.4,amp:1.5,width:3.4,speed:3.1}],turb:.17}};
       if(scene==='sail')lv={...ALL_LEVELS[15],id:'lab-ad-sail',balls:[],holes:[],budget:99,objects:OBJ_ORDER};
       const w=new World(lv,true,false,4242);g.setWorld(w);g.screen='play';g.lab=true;g.paused=false;g.selected=OBJ_ORDER.slice();
+      if(scene==='bank')w.addBall(-.12,-2.12,2,1);
       if(scene==='merge'){
         if(portrait){w.addBall(-.35,-1.62,2,1);w.addBall(-.35,-.42,2,1);}
         else{w.addBall(-1.5,0,2,1);w.addBall(-.3,0,2,1);}
+      }
+      if(scene==='gather'){
+        drop(w,'sponge',.52,1.23);
+        for(const [x,z,c] of [[-2.1,.34,0],[-.62,-1.7,2],[.6,.02,1],[1.8,1.48,3]])w.addBall(x,z,c,1);
+      }
+      if(scene==='shelter'){
+        for(let n=0;n<42;n++)w.step();
+        const b=drop(w,'vane',-.95,1.43);w.aim(b.id,b.x,b.z+2);
+        for(const [x,z,c] of [[.95,1.44,0],[1.1,-.41,1],[-.65,3.26,2]])w.addBall(x,z,c,1);
       }
       if(scene==='chain'){
         for(const [x,z] of (portrait?[[-1.12,-1.52],[0,0],[1.12,1.52]]:[[-1.9,0],[0,0],[1.9,0]]))drop(w,'bomb',x,z);
@@ -169,7 +187,10 @@ async function stage(p, meta) {
         chain:[-.42,1.05,27,4.34,.12,.02,.18,.31,.96],
         sail:[.42,.76,23,3.55,-.86,-.21,-.70,1.64,.90],
         chute:[-.25,.75,29,4.24,-.22,.12,-.15,.68,.91],
-        frog:[-.62,.67,23,3.46,-.88,-1.20,.70,1.12,.91]
+        frog:[-.62,.67,23,3.46,-.88,-1.20,.70,1.12,.91],
+        bank:[-.50,.61,21,3.19,-.18,-.65,.34,-.38,.91],
+        gather:[-.82,.85,23,3.68,-.62,.08,.42,.96,.94],
+        shelter:[-1.08,.88,27,3.88,-.14,1.10,.35,1.20,.90]
       };
       let trail=null,trailStep=-1;
       r.fit=()=>{
@@ -207,7 +228,7 @@ async function stage(p, meta) {
       r.drawOverlay=(_w,ui)=>{
         const c=r.ctx,d=r.dpr;
         c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,r.w,r.h);
-        if(scene==='drag'&&ui.held?.land&&ui.held.valid){
+        if((scene==='drag'||scene==='bank')&&ui.held?.land&&ui.held.valid){
           const L=ui.held.land;
           c.lineWidth=1.25;c.strokeStyle='rgba(228,255,246,.67)';c.beginPath();
           for(let i=0;i<=44;i++){
@@ -222,7 +243,7 @@ async function stage(p, meta) {
     RA.baseTick=w.tick;RA.events=[]; RA.hold=[]; RA.phys=[];RA.input=[]; RA.recordInput=true;RA.now=50000;g.last=RA.now-1000/30;g.endAt=0;
     g.lastSnap=0;r.fitKey='';
     RA.setStep=(x)=>step=x; RA.scene=scene; RA.logicalFrame=0;
-    if(cinema)RA.offlineTouches=[];
+    if(cinema){RA.offlineTouches=[]; RA.metrics=[];}
     const ev=w.ev.bind(w);
     w.ev=(event,x,z,data)=>{RA.events.push({event,x,z,tick:w.tick,frame:RA.logicalFrame,...data});ev(event,x,z,data);};
     for(let j=0;j<3;j++){r.render(w,0,{...g.ui,mode:'play'},42);r.g.finish();}
@@ -243,7 +264,7 @@ async function record(p,id,meta) {
     return {touch:navigator.maxTouchPoints,css:[innerWidth,innerHeight],rect:rect(a),hud:rect(hud),tray:rect(tray),hudVisible:!!hud&&getComputedStyle(document.querySelector('[data-play-header]')).visibility!=='hidden',pond};
   });
   const fingers=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y,radiusX:7,radiusY:7,id:0}]});
-  const count=cinema?{start:5,end:42,release:68}:portrait?{start:27,end:62,release:90}:{start:6,end:29,release:51};
+  const count=cinema?(meta.scene==='bank'?{start:5,end:25,release:45}:{start:5,end:42,release:68}):portrait?{start:27,end:62,release:90}:{start:6,end:29,release:51};
   const timing=[];
   const dir=resolve(ROOT,'frames',id);mkdirSync(dir,{recursive:true});
   let from=null,target=null;
@@ -280,19 +301,36 @@ async function record(p,id,meta) {
       RA.setStep(i/30);
       if(cinema){
         r.fit();
-        if(scene==='drag'){
+        if(scene==='drag'||scene==='bank'){
           const smooth=(x)=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t);};
-          const f=smooth((i-5)/37);
+          const f=smooth((i-5)/(scene==='bank'?20:37));
           const ground=r.project(-1.47+ .91*f,-.29+.64*f);
           const event={isPrimary:true, pointerType:'mouse', pointerId:11, clientX:ground.x, clientY:ground.y+30};
           if(i===3){g.beginHold('duck',{...event,clientX:event.clientX-24},null);RA.offlineTouches.push({i,act:'beginHold'});}
           if(i>=4&&i<release){g.onMove(event);}
           if(i===release){g.onUp(event);RA.offlineTouches.push({i,act:'onUp'});}
+          if(scene==='bank'&&i===66){const ball=w.aliveBalls()[0];if(ball)w.tap(ball.x,ball.z-.82);}
         }
         if(scene==='merge'&&[29,66].includes(i)){
           const b=w.aliveBalls().sort((a,b)=>a.z-b.z)[0];if(b)w.tap(b.x,b.z-.8);
         }
         if(scene==='chain'&&i===28)w.use(-1.12,-1.52);
+        if(scene==='gather'){
+          const b=w.bodies.find(x=>x.kind==='sponge');
+          if(i===28)w.drop('bowling',-.92,-.68,{y:3.35,yaw:.42,wy:1.54});
+          if(i===92&&b)w.tap(b.x-.49,b.z-.37);
+          if(i===113&&b)w.tap(b.x+.53,b.z-.2);
+          if(i===134&&b){RA.metrics.push({i,stored:b.stored});w.use(b.x,b.z);}
+        }
+        if(scene==='shelter'){
+          const b=w.bodies.find(x=>x.kind==='vane');
+          if(i===57&&b)w.aim(b.id,b.x+2,b.z);
+          if([20,48,72,100,132,180].includes(i)){
+            const u=w.wind.at(1.7,1.43),local=Math.hypot(u.x,u.z);
+            const v=w.wind.at(1.7,-1.42),outside=Math.hypot(v.x,v.z);
+            RA.metrics.push({i,shelter:w.wind.shelter(1.7,1.43),local,outside,yaw:b?.yaw});
+          }
+        }
       }
       if(!portrait&&scene==='merge'&&[6,37,64].includes(i)&&w.aliveBalls().length){
         const b=w.aliveBalls().sort((a,b)=>a.x-b.x)[0];w.tap(b.x-.8,b.z);
@@ -306,7 +344,7 @@ async function record(p,id,meta) {
       r.g.finish();
       if(r.framesSubmitted<=before)throw Error('Not a fresh render at frame '+i);
       const ge=r.g.getError();if(r.blocked||r.g.isContextLost()||ge)throw Error('WebGL frame '+i+': '+ge);
-      if(scene==='drag'){
+      if(scene==='drag'||scene==='bank'){
         const h=g.hand; if(i<=release+1) RA.hold.push({i,kind:h?.kind,valid:h?.valid,active:h?.active,touch:h?.touch,land:h?.land??null,x:h?.x,z:h?.z});
         const entity=w.air.find(x=>x.kind==='duck')||w.bodies.findLast(x=>x.kind==='duck');
         if(entity&&i>=release-1&&i<=release+38)RA.phys.push({i,x:entity.x,z:entity.z,y:entity.y});
@@ -323,19 +361,19 @@ async function record(p,id,meta) {
     }
     if(i%35===0)console.log(id+' '+i+'/'+meta.frames);
   }
-  const events=await p.evaluate(()=>({events:RA.events,stats:RA.game.world.stats,hold:RA.hold,drop:RA.phys,framesSubmitted:RA.game.renderer.framesSubmitted,glError:RA.game.renderer.g.getError(),contextLost:RA.game.renderer.g.isContextLost(),input:RA.input,offlineInputs:RA.offlineTouches,adapter:RA.game.renderer.g.getParameter(RA.game.renderer.g.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL??RA.game.renderer.g.RENDERER)}));
-  if(portrait&&meta.scene==='drag'){
+  const events=await p.evaluate(()=>({events:RA.events,stats:RA.game.world.stats,hold:RA.hold,drop:RA.phys,framesSubmitted:RA.game.renderer.framesSubmitted,glError:RA.game.renderer.g.getError(),contextLost:RA.game.renderer.g.isContextLost(),input:RA.input,offlineInputs:RA.offlineTouches,metrics:RA.metrics,adapter:RA.game.renderer.g.getParameter(RA.game.renderer.g.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL??RA.game.renderer.g.RENDERER)}));
+  if(portrait&&['drag','bank'].includes(meta.scene)){
     const land=events.events.find(x=>x.event==='land'&&x.kind==='duck');
     const marked=events.hold.find(x=>x.i===count.release-1);
     const fall=events.drop.filter(x=>x.y>0);
     const genuine=cinema?events.offlineInputs?.some(x=>x.act==='onUp'):events.input.some(x=>x.type==='pointerup'&&x.trusted&&x.pointerType==='touch');
     if(!land||(!cinema&&!marked?.touch)||!marked?.land||!genuine||fall.length<8||Math.hypot(land.x-marked.land.x,land.z-marked.land.z)>1e-5)throw Error('Missing natural touch release / ballistic alignment');
   }
-  const test={merge:['merge','capture'],drag:['drop','land'],chain:['explode'],sail:['sail_trim'],chute:['gift','puff'],frog:['hop']}[meta.scene];
+  const test={merge:['merge','capture'],drag:['drop','land'],chain:['explode'],sail:['sail_trim'],chute:['gift','puff'],frog:['hop'],gather:['rebound','squeeze'],shelter:['vane_set'],bank:['drop','land','hit','capture']}[meta.scene];
   for(const e of test){ if(!events.events.some(x=>x.event===e))console.warn(id+' has no '+e+' in captured segment (see journal)'); }
   const out=resolve(ROOT,'selects',id+'.mp4');
   ff(['-framerate',String(FPS),'-start_number','0','-i',resolve(dir,'%04d.jpg'),'-an','-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-color_primaries','bt709','-color_trc','bt709','-colorspace','bt709','-movflags','+faststart',out]);
-  const key=(cinema?{merge:47,drag:88,chain:43,sail:96,chute:107,frog:61}:portrait?{merge:44,drag:85,chain:58,sail:54,chute:111,frog:56}:{merge:25,drag:46,chain:36,sail:54,chute:78,frog:30})[meta.scene];
+  const key=(cinema?{merge:47,drag:88,chain:43,sail:96,chute:107,frog:61,gather:140,shelter:121,bank:96}:portrait?{merge:44,drag:85,chain:58,sail:54,chute:111,frog:56}:{merge:25,drag:46,chain:36,sail:54,chute:78,frog:30})[meta.scene];
   const proof=resolve(ROOT,'proof',id+'.jpg');
   ff(['-i',resolve(dir,String(key).padStart(4,'0')+'.jpg'),'-vf','scale=960:-2:flags=lanczos','-frames:v','1','-q:v','2',proof]);
   report.takes.push({id,frames:meta.frames,variant:meta.text,pixels,control,timing,fps:FPS,length:meta.frames/FPS,bytes:statSync(out).size,mode:cinema?'HUD-free native perspective capture pass':meta.hud?'native HUD':'capture-only closer camera, clean plate',...events});
