@@ -12,6 +12,7 @@ import { WN, WZ } from "../engine/wind";
 import { Nature } from "./nature";
 import { GpuFrameQueue, MAX_GPU_FRAMES } from "./frame-queue";
 import { waterTiles } from "./water-tiles";
+import { supportsFloatFiltering } from "./float-filter";
 
 interface Pack {
   data: string;
@@ -204,7 +205,7 @@ export class PondRenderer {
     this.bedReady = false; this.recoveryError = false;
     // Same RGBA32F field and exact sample coordinates. If float filtering
     // is unavailable, compile the original four-fetch interpolation.
-    this.linearField = !!g.getExtension("OES_texture_float_linear");
+    this.linearField = supportsFloatFiltering(g);
     const fieldShader = (src: string) => this.linearField
       ? src.replace("#version 300 es", "#version 300 es\n#define RIPPLE_FLOAT_LINEAR 1") : src;
     // Compile out the wind/terrain path entirely on Stillwater and the menu.
@@ -293,9 +294,9 @@ export class PondRenderer {
   }
 
   /** Leave enough frames in flight to overlap CPU/GPU work, without a growing queue. */
-  private canSubmit(breezy: boolean) {
+  private canSubmit() {
     if (this.lost || this.g.isContextLost()) return false;
-    const ready = this.frameQueue.canSubmit(this.g, breezy ? MAX_GPU_FRAMES - 1 : MAX_GPU_FRAMES);
+    const ready = this.frameQueue.canSubmit(this.g, MAX_GPU_FRAMES);
     if (!ready) this.framesDeferred++;
     return ready;
   }
@@ -798,7 +799,7 @@ export class PondRenderer {
     // Poll before resize/upload/draw. All simulated events above are consumed
     // even on a deferred presentation frame.
     const breezy = !!w.wind || w.terrain.length > 0;
-    if (!this.canSubmit(breezy)) return;
+    if (!this.canSubmit()) return;
     this.resize();
     this.fit(w, ui.insets, ui.mode);
     const g = this.g;

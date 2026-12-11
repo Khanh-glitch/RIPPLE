@@ -43,7 +43,8 @@ const g = { TIMEOUT_EXPIRED: 1, ALREADY_SIGNALED: 2, CONDITION_SATISFIED: 3, SYN
   clientWaitSync: (s, flags, timeout) => { assert.equal(flags, 0); assert.equal(timeout, 0); return s <= completed ? 2 : 1; },
   deleteSync: s => deleted.push(s), flush: () => flushes++ };
 for (let frame = 0; frame < 3; frame++) { assert(queue.canSubmit(g, 3)); queue.afterSubmit(g); }
-assert.equal(queue.canSubmit(g, 3), false); assert.equal(queue.canSubmit(g, 3), false); assert.equal(flushes, 1);
+assert.equal(flushes, 3, 'submit every fence with its frame');
+assert.equal(queue.canSubmit(g, 3), false); assert.equal(queue.canSubmit(g, 3), false); assert.equal(flushes, 3);
 completed = 1; assert(queue.canSubmit(g, 3)); assert.deepEqual(deleted, [1]); queue.afterSubmit(g);
 assert.equal(queue.canSubmit(g, 3), false); completed = 4; assert(queue.canSubmit(g, 2));
 queue.reset(); assert(queue.canSubmit(g, 3));

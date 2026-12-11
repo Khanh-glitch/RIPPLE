@@ -1,6 +1,6 @@
 // Run in the Vite page console: await (await import('/scripts/gpu-check.mjs')).checkGpu()
 // Prepare with node scripts/prepare-gpu-baseline.mjs first.
-export async function checkGpu({ width = 640, height = 960, levels = null, samples = 12 } = {}) {
+export async function checkGpu({ width = 640, height = 960, levels = null, samples = 12, forceManual = false, ticks = 360 } = {}) {
   const { game } = await import('/src/game.ts');
   // Vite HMR can retain another timestamped Game module. Stop all page rAF
   // callbacks so the visible pond cannot compete with the measured contexts.
@@ -13,16 +13,23 @@ export async function checkGpu({ width = 640, height = 960, levels = null, sampl
   const make = (Type) => {
     const c = document.createElement('canvas'), o = document.createElement('canvas');
     Object.defineProperties(c, { clientWidth: { value: width }, clientHeight: { value: height } });
+    if (forceManual) {
+      const gl = c.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
+      const getExtension = gl.getExtension.bind(gl);
+      gl.getExtension = name => name === 'OES_texture_float_linear' ? null : getExtension(name);
+    }
     const r = new Type(c, o);
     // Serial GPU timing/pixel reads drain work explicitly in this check.
-    r.frameQueue.canSubmit = () => true;
-    r.frameQueue.afterSubmit = () => {};
+    if (r.frameQueue) {
+      r.frameQueue.canSubmit = () => true;
+      r.frameQueue.afterSubmit = () => {};
+    }
     return r;
   };
   const before = make(Before), after = make(After);
   const originalRandom = Math.random;
   const seed = () => { let s = 1234; Math.random = () => ((s = Math.imul(s, 1664525) + 1013904223 >>> 0) / 4294967296); };
-  const result = { width, height, dpr: devicePixelRatio, gpu: '', levels: [] };
+  const result = { width, height, dpr: devicePixelRatio, forceManual, ticks, gpu: '', levels: [] };
   try {
     while (!before.bedReady || !after.bedReady) await new Promise(r => setTimeout(r, 10));
     const debug = after.g.getExtension('WEBGL_debug_renderer_info');
@@ -30,7 +37,7 @@ export async function checkGpu({ width = 640, height = 960, levels = null, sampl
     for (const idx of levels || ALL_LEVELS.map((_, i) => i)) {
       seed();
       const w = new World(ALL_LEVELS[idx]); w.started = true;
-      for (let i = 0; i < 360; i++) { w.step(); w.events = []; }
+      for (let i = 0; i < ticks; i++) { w.step(); w.events = []; }
       const pixels = [], timing = [], cpu = [], gpuTimes = [[], []], cpuTimes = [[], []];
       for (const r of [before, after]) {
         r.setWorld(w); r.holeOpen = w.holes.map(() => 1);

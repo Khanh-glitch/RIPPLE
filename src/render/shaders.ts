@@ -24,13 +24,14 @@ export const fragWater = `#version 300 es
 precision highp float;
 in vec2 vUV;
 out vec4 outColor;
-uniform sampler2D uField,uBed;
+uniform highp sampler2D uField;
+uniform sampler2D uBed;
 uniform vec2 uCenter,uHalf;
 uniform float uTime,uCalm;
 uniform int uZN,uHN,uBN,uRN;
 uniform vec4 uZones[3],uHoles[6],uBodies[40],uRings[16];
 #ifdef RIPPLE_BREEZE
-uniform sampler2D uWind;
+uniform highp sampler2D uWind;
 uniform float uWindOn;
 uniform int uTN;
 uniform vec4 uTer[8];
@@ -91,7 +92,10 @@ void main(){
   if(uWindOn>.5){
     vec4 wt=texture(uWind,clamp((p-vec2(${OX.toFixed(5)},${WIND_Z0.toFixed(5)}))/vec2(${WIND_W.toFixed(5)},${WIND_H.toFixed(5)}),.001,.999));
     float wU=length(wt.xy);
-    vec2 wd=wU>1e-3?wt.xy/wU:vec2(1.,0.);
+    // Below this threshold gate and whitecaps are exactly zero. Crosswind's
+    // still lane must not evaluate an unused direction or capillary trains.
+    if(wU>.45){
+    vec2 wd=wt.xy/max(wU,.45);
     float fetch=wt.z,turb=wt.w;
     float s=dot(p,wd),q=dot(p,vec2(-wd.y,wd.x));
     // cat's paws: patches of ruffled water born in gusts and carried by the air
@@ -115,6 +119,7 @@ void main(){
     grad+=cg;
     rough=clamp(gate*(.35+.65*paws)*min(1.,wU/4.)+turb*.1*gate,0.,1.);
     wfoam=smoothstep(.74,.95,noise(vec2(s*2.1-uTime*wU*.55,q*9.)))*smoothstep(4.6,7.4,wU)*paws*fetch;
+    }
   }
 #endif
   // rings (cosmetic returns of falling spray)
@@ -289,7 +294,7 @@ precision highp float;
 in vec3 vN,vW,vLocal;
 in vec4 vDonor;
 out vec4 outColor;
-uniform sampler2D uField;
+uniform highp sampler2D uField;
 uniform int uModel,uSymbol,uClip;
 #ifdef RIPPLE_INSTANCED
 in vec3 vInstanceColor;

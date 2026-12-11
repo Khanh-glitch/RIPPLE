@@ -1,0 +1,210 @@
+{
+  "reportedDevice": "iPhone 8, Safari; green screen requiring page reload",
+  "testHardware": "Intel Iris Xe / ANGLE D3D11 on Windows; not an iPhone simulator",
+  "initialPacing": {
+    "callbacks": 120,
+    "width": 640,
+    "height": 960,
+    "beforeChapter2": {
+      "seconds": 1.1745,
+      "submitted": 120
+    },
+    "main9693": {
+      "seconds": 1.1877,
+      "submitted": 93,
+      "deferred": 27
+    },
+    "immediateFence": {
+      "seconds": 1.1296,
+      "submitted": 113,
+      "deferred": 7
+    }
+  },
+  "pacingAfterWarmup": {
+    "callbacks": 300,
+    "beforeChapter2": {
+      "seconds": 2.6428,
+      "submitted": 300,
+      "fps": 113.51596791286774
+    },
+    "fixed": {
+      "seconds": 2.4994,
+      "submitted": 290,
+      "deferred": 10,
+      "fps": 116.02784668318667
+    }
+  },
+  "finalPacingRun": {
+    "callbacks": 180,
+    "beforeChapter2": {
+      "seconds": 3.811,
+      "submitted": 180,
+      "fps": 47.23169771713461
+    },
+    "fixed": {
+      "seconds": 2.1102,
+      "submitted": 145,
+      "deferred": 35,
+      "fps": 68.7138659842305
+    }
+  },
+  "manualEntryImage": {
+    "level": 17,
+    "simulationTicks": 0,
+    "width": 375,
+    "height": 667,
+    "maxChannelDifference": 1,
+    "differingChannels": 7,
+    "totalChannels": 1000500
+  },
+  "manualActiveImages": {
+    "width": 640,
+    "height": 960,
+    "simulationTicks": 360,
+    "levels": [
+      {
+        "level": 1,
+        "maxChannelDifference": 0,
+        "differingChannels": 0
+      },
+      {
+        "level": 11,
+        "maxChannelDifference": 0,
+        "differingChannels": 0
+      },
+      {
+        "level": 12,
+        "maxChannelDifference": 1,
+        "differingChannels": 52
+      },
+      {
+        "level": 17,
+        "maxChannelDifference": 1,
+        "differingChannels": 89
+      },
+      {
+        "level": 20,
+        "maxChannelDifference": 1,
+        "differingChannels": 58
+      }
+    ],
+    "totalChannels": 2457600
+  },
+  "crosswindRepeatedEntry": {
+    "native": true,
+    "falselyAdvertised": false,
+    "unavailable": false,
+    "manualSelected": true,
+    "losses": 0,
+    "entries": [
+      {
+        "entry": 1,
+        "seconds": 3.7632999999988823,
+        "submitted": 89,
+        "deferred": 31,
+        "pending": 3,
+        "slots": 3,
+        "glError": 0
+      },
+      {
+        "entry": 2,
+        "seconds": 2.943,
+        "submitted": 79,
+        "deferred": 41,
+        "pending": 3,
+        "slots": 3,
+        "glError": 0
+      },
+      {
+        "entry": 3,
+        "seconds": 2.6063000000007452,
+        "submitted": 75,
+        "deferred": 45,
+        "pending": 3,
+        "slots": 3,
+        "glError": 0
+      },
+      {
+        "entry": 4,
+        "seconds": 2.9719000000003724,
+        "submitted": 88,
+        "deferred": 32,
+        "pending": 3,
+        "slots": 3,
+        "glError": 0
+      },
+      {
+        "entry": 5,
+        "seconds": 2.930199999999255,
+        "submitted": 79,
+        "deferred": 41,
+        "pending": 3,
+        "slots": 3,
+        "glError": 0
+      },
+      {
+        "entry": 6,
+        "seconds": 3.4135999999996276,
+        "submitted": 85,
+        "deferred": 35,
+        "pending": 3,
+        "slots": 3,
+        "glError": 0
+      },
+      {
+        "entry": 7,
+        "seconds": 2.789,
+        "submitted": 80,
+        "deferred": 40,
+        "pending": 3,
+        "slots": 3,
+        "glError": 0
+      },
+      {
+        "entry": 8,
+        "seconds": 3.4607000000011174,
+        "submitted": 84,
+        "deferred": 36,
+        "pending": 3,
+        "slots": 3,
+        "glError": 0
+      },
+      {
+        "entry": 9,
+        "seconds": 3.1635999999996276,
+        "submitted": 81,
+        "deferred": 39,
+        "pending": 3,
+        "slots": 3,
+        "glError": 0
+      },
+      {
+        "entry": 10,
+        "seconds": 2.9495,
+        "submitted": 84,
+        "deferred": 36,
+        "pending": 3,
+        "slots": 3,
+        "glError": 0
+      },
+      {
+        "entry": 11,
+        "seconds": 2.8017999999988823,
+        "submitted": 81,
+        "deferred": 39,
+        "pending": 3,
+        "slots": 3,
+        "glError": 0
+      },
+      {
+        "entry": 12,
+        "seconds": 2.892199999999255,
+        "submitted": 81,
+        "deferred": 39,
+        "pending": 3,
+        "slots": 3,
+        "glError": 0
+      }
+    ]
+  }
+}
