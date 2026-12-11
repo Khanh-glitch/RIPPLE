@@ -3,7 +3,7 @@ import { World, HAND_Y, THROW_MAX, predictLanding, type Ev, type Result } from "
 import { ALL_LEVELS } from "./engine/levels";
 import { prepareWindPatterns } from "./engine/water";
 import type { WindInfo } from "./engine/wind";
-import { OBJECTS, OBJ_ORDER, DT, type LevelDef, type ObjKind, L } from "./engine/defs";
+import { OBJECTS, OBJ_ORDER, DT, type Cond, type LevelDef, type ObjKind, L } from "./engine/defs";
 import { loadSave, writeSave, levelUnlocked, loadoutSlots, unlockedObjects, totalStars, nextLevelIdx, type Save } from "./engine/save";
 import { audio } from "./audio/audio";
 import { PondRenderer, setRenderLang, type FrameUI, type HeldToy } from "./render/renderer";
@@ -185,7 +185,7 @@ class Game {
     return { ...i, forecastOn: !!w.lv.wind?.forecast, sheltered: w.wind ? w.wind.shelter(0, 0.5) : 0 };
   }
 
-  condLabel(c: any): string {
+  condLabel(c: Cond): string {
     const t = this.tr;
     switch (c.k) {
       case "score": return t(`${c.v} points`, `${c.v} điểm`);
@@ -197,10 +197,10 @@ class Game {
       case "swaps": return t(`Swap colours ×${c.v}`, `Đổi màu ×${c.v}`);
       case "time": return t(`${c.v}s to spare`, `Dư ${c.v} giây`);
       case "clear": return t("Clear every ball", "Dọn hết bóng");
-      case "object": return t(`Use ${this.lt(OBJECTS[c.kind as ObjKind].name)} ×${c.v}`, `Dùng ${this.lt(OBJECTS[c.kind as ObjKind].name)} ×${c.v}`);
+      case "object": return t(`Use ${this.lt(OBJECTS[c.kind].name)} ×${c.v}`, `Dùng ${this.lt(OBJECTS[c.kind].name)} ×${c.v}`);
       case "assist":
         if (c.kind === "wind") return t(`Wind carries ×${c.v}`, `Gió đưa bóng ×${c.v}`);
-        return t(`${this.lt(OBJECTS[c.kind as ObjKind].name)} assists ×${c.v}`, `${this.lt(OBJECTS[c.kind as ObjKind].name)} hỗ trợ ×${c.v}`);
+        return t(`${this.lt(OBJECTS[c.kind].name)} assists ×${c.v}`, `${this.lt(OBJECTS[c.kind].name)} hỗ trợ ×${c.v}`);
       case "assists": return t(`Toy assists ×${c.v}`, `Đồ chơi hỗ trợ ×${c.v}`);
       case "lee": return t(`Bank from a wind shadow ×${c.v}`, `Thu bóng từ vùng khuất gió ×${c.v}`);
       case "gift": return t(`Catch ${c.v} parachutes in the pond`, `Đón ${c.v} chiếc dù vào hồ`);

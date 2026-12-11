@@ -148,7 +148,13 @@ export function Brief({ s }: { s: Snap }) {
   const l = ALL_LEVELS[s.levelIndex];
   const avail = l.objects.filter((k) => unlockedObjects(s.save).includes(k));
   const slots = loadoutSlots(s.save);
-  const req = l.stars.flat().filter((c) => c.k === "assist" || c.k === "object").map((c: any) => c.kind as ObjKind);
+  // Wind assistance is a level goal, not a toy that can be equipped.
+  // Narrow the condition before reading kind; never cast an assist to ObjKind.
+  const req: ObjKind[] = l.stars.flat().flatMap((c) => {
+    if (c.k === "object") return [c.kind];
+    if (c.k === "assist" && c.kind !== "wind") return [c.kind];
+    return [];
+  });
   const missing = req.filter((k) => !s.selected.includes(k));
   return (
     <>

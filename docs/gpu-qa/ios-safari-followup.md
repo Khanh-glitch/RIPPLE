@@ -1,5 +1,10 @@
 # iPhone 8 Safari / Crosswind follow-up
 
+Later investigation reproduced the reported whole-page green screen as an
+uncaught briefing UI exception, with the WebGL context still healthy. See
+`level-17-entry-root-cause.md` for the reproduction and actual entry-path fix.
+The GPU-only tests below bypassed that briefing and did not cover the failure.
+
 User report after 9693a0a: background frame rate remains lower than before
 Chapter 2; entering level 17 (Crosswind) produces a green screen requiring a
 page reload. Earlier desktop checks did not reproduce this device failure.

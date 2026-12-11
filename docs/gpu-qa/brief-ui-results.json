@@ -1,0 +1,28 @@
+{
+  "baseline": "86325f09ed05b7b4a5c7732dedde79b55ea54457",
+  "servedArtifact": "dist/index.html via Vite preview",
+  "viewport": { "width": 375, "height": 667, "deviceScaleFactor": 2 },
+  "before": {
+    "route": "home -> map -> level 17 brief",
+    "chromium": { "rootChildren": 0, "canvasCount": 0, "background": "rgb(6, 48, 58)", "contextLost": false, "glError": 0, "pageCrash": false, "error": "Cannot read properties of undefined (reading 'name')" },
+    "webkit": { "rootChildren": 0, "canvasCount": 0, "background": "rgb(6, 48, 58)", "contextLost": false, "glError": 0, "pageCrash": false, "error": "undefined is not an object (evaluating 'Kt[y].name')" }
+  },
+  "after": {
+    "route": "map -> brief -> play -> pause -> map",
+    "chromium": { "vi": 20, "en": 20, "uncaughtErrors": 0, "pageCrashes": 0, "contextLosses": 0, "glErrors": 0 },
+    "webkit": { "vi": 20, "en": 20, "uncaughtErrors": 0, "pageCrashes": 0, "contextLosses": 0, "glErrors": 0 },
+    "totalPassedRoutes": 80,
+    "windGoalsVisible": true,
+    "windExcludedFromEquipReminder": true,
+    "unequippedDuckReminderPreserved": true,
+    "typecheck": "passed",
+    "productionBuild": "passed",
+    "diffCheck": "passed"
+  },
+  "unchangedSourceDirectories": ["src/render", "src/engine", "src/audio", "src/assets"],
+  "notes": [
+    "Chromium completed both locales in the initial fixed-build run; its following WebKit navigation exceeded the harness's 10-second loading timeout.",
+    "WebKit was rerun with a separate 60-second navigation timeout and passed both locales. Per-route results are in brief-ui-webkit-results.json.",
+    "Both browser engines run on Windows. This is an end-to-end JavaScript/UI regression check, not an iPhone GPU-driver certification."
+  ]
+}
